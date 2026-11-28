@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Thin wrapper around /usr/bin/paru that refreshes local GitHub-tracked
+# PKGBUILDs (like pvz-fusion-bin) before sync/upgrade/update-check operations.
+set -euo pipefail
+
+should_sync() {
+  # Bare `paru` defaults to `paru -Syu`
+  [[ $# -eq 0 ]] && return 0
+
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --) return 1 ;;
+      --sync|--sysupgrade|--refresh|--upgrades) return 0 ;;
+      --help|--version|--remove|--query|--files|--database|--deptest|--upgrade|--show|--getpkgbuild) return 1 ;;
+      -S|-Sy|-Su|-Syu|-Syuu|-Sya|-Suu|-Sua|-Qu|-Qua|-Qum) return 0 ;;
+      -S*)
+        # Sync flags except read-only search/info/list/clean/groups
+        [[ "$arg" != *s* && "$arg" != *i* && "$arg" != *l* && "$arg" != *g* && "$arg" != *c* ]] && return 0
+        ;;
+      -Q*)
+        # Query updates (-Qu, -Qua, etc.)
+        [[ "$arg" == *u* ]] && return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
+if [[ "${PARU_NO_LOCAL_SYNC:-0}" != "1" ]] && should_sync "$@"; then
+  if command -v pvz-fusion-sync >/dev/null 2>&1; then
+    pvz-fusion-sync --quiet || true
+  fi
+fi
+
+exec /usr/bin/paru "$@"

@@ -46,3 +46,9 @@ SkipReview
 Path = {{ .chezmoi.homeDir }}/.local/share/aur-overlay/pkgbuilds
 Depth = 2
 GenerateSrcinfo
+
+# Local custom PKGBUILDs (e.g. pvz-fusion-bin, synced automatically on `paru`).
+[local-pkgbuilds]
+Path = {{ .chezmoi.homeDir }}/.local/share/local-pkgbuilds
+Depth = 2
+GenerateSrcinfo

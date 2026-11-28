@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# Sync the local `pvz-fusion-bin` PKGBUILD against the latest GitHub release
+# of Tproplay/Pvz-Fusion-Translation-Lite so `paru` detects and installs
+# updates (including in-place hotfix re-uploads) automatically.
+set -euo pipefail
+
+readonly REPO="Tproplay/Pvz-Fusion-Translation-Lite"
+readonly API_URL="https://api.github.com/repos/${REPO}/releases/latest"
+readonly DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/local-pkgbuilds"
+readonly PKG_DIR="${DATA_DIR}/pvz-fusion-bin"
+readonly CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/pvz-fusion-sync"
+readonly ETAG_FILE="${CACHE_DIR}/etag"
+readonly STATE_FILE="${PKG_DIR}/.sync-state"
+
+QUIET=0
+FORCE=0
+
+usage() {
+  cat <<'EOF'
+Usage: pvz-fusion-sync [--quiet|-q] [--force|-f]
+
+Checks the latest PC English release of PvZ Fusion from GitHub (using HTTP ETag
+so unchanged checks do not consume GitHub API rate limit) and regenerates the
+local `pvz-fusion-bin` PKGBUILD + .SRCINFO when a new version or hotfix exists.
+EOF
+}
+
+log() {
+  [[ "$QUIET" -eq 1 ]] || printf 'pvz-fusion-sync: %s\n' "$*"
+}
+
+warn() {
+  printf 'pvz-fusion-sync: %s\n' "$*" >&2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -q|--quiet) QUIET=1; shift ;;
+    -f|--force) FORCE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) warn "unknown argument: $1"; exit 2 ;;
+  esac
+done
+
+for cmd in curl jq makepkg; do
+  if ! command -v "$cmd" >/dev/null 2>&1; then
+    warn "missing required command: $cmd"
+    exit 1
+  fi
+done
+
+mkdir -p "$PKG_DIR" "$CACHE_DIR"
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+TMP_BODY="${TMP_DIR}/release.json"
+TMP_ETAG="${TMP_DIR}/etag"
+
+CURL_ARGS=(
+  -sS -L
+  --connect-timeout 3
+  --max-time 8
+  -H 'Accept: application/vnd.github+json'
+  -H 'User-Agent: pvz-fusion-sync'
+  -o "$TMP_BODY"
+  -w '%{http_code}'
+)
+
+if [[ "$FORCE" -eq 0 && -f "$ETAG_FILE" && -f "${PKG_DIR}/PKGBUILD" && -f "${PKG_DIR}/.SRCINFO" && -f "$STATE_FILE" ]]; then
+  CURL_ARGS+=(--etag-compare "$ETAG_FILE")
+fi
+CURL_ARGS+=(--etag-save "$TMP_ETAG")
+
+HTTP_CODE=""
+if ! HTTP_CODE="$(curl "${CURL_ARGS[@]}" "$API_URL" 2>/dev/null)"; then
+  [[ "$QUIET" -eq 1 ]] && exit 0
+  warn "failed to reach GitHub API"
+  exit 1
+fi
+
+if [[ "$HTTP_CODE" == "304" ]]; then
+  log "up to date (not modified)"
+  exit 0
+fi
+
+if [[ "$HTTP_CODE" != "200" ]]; then
+  [[ "$QUIET" -eq 1 ]] && exit 0
+  warn "GitHub API returned HTTP ${HTTP_CODE}"
+  exit 1
+fi
+
+TAG_RAW="$(jq -r '.tag_name // empty' "$TMP_BODY")"
+ASSET_JSON="$(jq -c '[.assets[] | select(.name | test("PC\\.zip$"; "i"))] | first // empty' "$TMP_BODY")"
+
+if [[ -z "$TAG_RAW" || -z "$ASSET_JSON" ]]; then
+  [[ "$QUIET" -eq 1 ]] && exit 0
+  warn "could not find PC zip asset in latest release (${TAG_RAW:-unknown})"
+  exit 1
+fi
+
+ASSET_URL="$(jq -r '.browser_download_url // empty' <<<"$ASSET_JSON")"
+ASSET_UPDATED="$(jq -r '.updated_at // empty' <<<"$ASSET_JSON")"
+ASSET_DIGEST="$(jq -r '.digest // empty' <<<"$ASSET_JSON")"
+
+if [[ -z "$ASSET_URL" || -z "$ASSET_UPDATED" ]]; then
+  [[ "$QUIET" -eq 1 ]] && exit 0
+  warn "incomplete asset metadata in GitHub release"
+  exit 1
+fi
+
+# Build a strictly monotonic pacman pkgver: <tag>.r<YYYYMMDDHHMM>
+# In vercmp, 'r...' sorts before numeric patch segments so 4.1.r... < 4.1.1.r... < 4.2.r...
+TAG_CLEAN="${TAG_RAW#v}"
+TAG_CLEAN="${TAG_CLEAN//-/.}"
+TAG_CLEAN="$(printf '%s' "$TAG_CLEAN" | tr -cd '0-9A-Za-z._+')"
+UPDATED_STAMP="$(printf '%s' "$ASSET_UPDATED" | sed -E 's/^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}).*/\1\2\3\4\5/')"
+PKGVER="${TAG_CLEAN}.r${UPDATED_STAMP}"
+
+SHA256="SKIP"
+if [[ "$ASSET_DIGEST" =~ ^sha256:([0-9a-fA-F]{64})$ ]]; then
+  SHA256="${BASH_REMATCH[1],,}"
+fi
+
+NEW_STATE="${PKGVER}|${SHA256}|${ASSET_URL}"
+OLD_STATE=""
+[[ -f "$STATE_FILE" ]] && OLD_STATE="$(<"$STATE_FILE")"
+
+if [[ -s "$TMP_ETAG" ]]; then
+  mv -f "$TMP_ETAG" "$ETAG_FILE"
+fi
+
+if [[ "$FORCE" -eq 0 && "$NEW_STATE" == "$OLD_STATE" && -f "${PKG_DIR}/PKGBUILD" && -f "${PKG_DIR}/.SRCINFO" ]]; then
+  log "up to date (${PKGVER})"
+  exit 0
+fi
+
+cat > "${PKG_DIR}/pvz-fusion.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+
+export WINEPREFIX="${PVZ_FUSION_PREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/pvz-fusion/prefix}"
+export GAMEID="${PVZ_FUSION_GAMEID:-umu-pvz-fusion}"
+
+if [[ -z "${PROTONPATH:-}" ]]; then
+  shopt -s nullglob
+  for candidate in \
+    /usr/share/steam/compatibilitytools.d/proton-cachyos-native \
+    "$HOME"/.local/share/Steam/compatibilitytools.d/GE-Proton* \
+    "$HOME"/.local/share/Steam/compatibilitytools.d/UMU-Proton*; do
+    if [[ -d "$candidate" ]]; then
+      export PROTONPATH="$candidate"
+      break
+    fi
+  done
+  shopt -u nullglob
+fi
+
+mkdir -p "$WINEPREFIX"
+cd /opt/pvz-fusion
+exec umu-run /opt/pvz-fusion/PlantsVsZombiesRH.exe "$@"
+EOF
+chmod 0755 "${PKG_DIR}/pvz-fusion.sh"
+
+cat > "${PKG_DIR}/pvz-fusion.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=PvZ Fusion
+GenericName=Tower Defense Game
+Comment=Plants vs. Zombies: Fusion (English Edition)
+Exec=/usr/bin/pvz-fusion
+Icon=pvz-fusion
+Terminal=false
+Categories=Game;StrategyGame;
+StartupWMClass=plantsvszombiesrh.exe
+EOF
+
+cat > "${PKG_DIR}/PKGBUILD" <<EOF
+# Auto-generated by pvz-fusion-sync from https://github.com/${REPO}
+pkgname=pvz-fusion-bin
+pkgver=${PKGVER}
+pkgrel=1
+pkgdesc="Plants vs. Zombies: Fusion (English PC release, launched via Proton/umu)"
+arch=('x86_64')
+url="https://github.com/${REPO}"
+license=('custom')
+depends=('umu-launcher')
+optdepends=(
+  'proton-cachyos-native: preferred CachyOS Proton runtime'
+  'steam: Steam and GE-Proton compatibility tools'
+)
+makedepends=('unzip' 'python-pefile' 'imagemagick')
+provides=('pvz-fusion')
+conflicts=('pvz-fusion')
+options=('!strip' '!debug')
+noextract=("\${pkgname}-\${pkgver}.zip")
+source=(
+  "\${pkgname}-\${pkgver}.zip::${ASSET_URL}"
+  "pvz-fusion.sh"
+  "pvz-fusion.desktop"
+)
+sha256sums=(
+  '${SHA256}'
+  'SKIP'
+  'SKIP'
+)
+
+package() {
+  install -dm755 "\${pkgdir}/opt/pvz-fusion"
+  unzip -qo "\${srcdir}/\${pkgname}-\${pkgver}.zip" -d "\${pkgdir}/opt/pvz-fusion"
+  chmod -R a+rX "\${pkgdir}/opt/pvz-fusion"
+
+  install -Dm755 "\${srcdir}/pvz-fusion.sh" "\${pkgdir}/usr/bin/pvz-fusion"
+  install -Dm644 "\${srcdir}/pvz-fusion.desktop" "\${pkgdir}/usr/share/applications/pvz-fusion.desktop"
+
+  # Extract the highest-resolution embedded icon from PlantsVsZombiesRH.exe
+  /usr/bin/python3 - "\${pkgdir}/opt/pvz-fusion/PlantsVsZombiesRH.exe" "\${srcdir}/pvz-fusion.ico" <<'PY' || true
+import pefile, struct, sys
+
+exe_path, ico_path = sys.argv[1], sys.argv[2]
+pe = pefile.PE(exe_path)
+best = b""
+for entry in pe.DIRECTORY_ENTRY_RESOURCE.entries:
+    if entry.id == 3:  # RT_ICON
+        for e in entry.directory.entries:
+            d = e.directory.entries[0].data.struct
+            raw = pe.get_data(d.OffsetToData, d.Size)
+            if len(raw) > len(best):
+                best = raw
+
+if best:
+    if best[:8] == b"\x89PNG\r\n\x1a\n":
+        w, h = struct.unpack(">II", best[16:24])
+    else:
+        w, h2 = struct.unpack("<ii", best[4:12])
+        h = abs(h2) // 2
+    wb = 0 if w >= 256 else w
+    hb = 0 if h >= 256 else h
+    header = struct.pack("<HHH", 0, 1, 1)
+    dirent = struct.pack("<BBBBHHII", wb, hb, 0, 0, 1, 32, len(best), 22)
+    with open(ico_path, "wb") as f:
+        f.write(header + dirent + best)
+PY
+
+  if [[ -s "\${srcdir}/pvz-fusion.ico" ]]; then
+    install -dm755 "\${pkgdir}/usr/share/icons/hicolor/256x256/apps"
+    magick "\${srcdir}/pvz-fusion.ico" -resize 256x256 "\${pkgdir}/usr/share/icons/hicolor/256x256/apps/pvz-fusion.png" || true
+  fi
+}
+EOF
+
+(
+  cd "$PKG_DIR"
+  makepkg --printsrcinfo > .SRCINFO.tmp
+  mv -f .SRCINFO.tmp .SRCINFO
+  # Clean up stale archives/packages from earlier versions in the repo dir
+  shopt -s nullglob
+  for f in pvz-fusion-bin-*.zip pvz-fusion-bin-*.pkg.tar*; do
+    [[ "$f" == "pvz-fusion-bin-${PKGVER}.zip" ]] && continue
+    rm -f -- "$f"
+  done
+  shopt -u nullglob
+)
+
+printf '%s\n' "$NEW_STATE" > "$STATE_FILE"
+printf ':: pvz-fusion-bin synced to %s\n' "$PKGVER"
