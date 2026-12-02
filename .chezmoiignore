@@ -40,6 +40,8 @@
 .local/bin/aur-overlay
 .local/bin/pvz-fusion-sync
 .local/bin/paru
+.local/bin/chiaki
+.local/share/applications/chiaking.desktop
 .config/systemd/user/aur-overlay-sync.service
 .config/systemd/user/aur-overlay-sync.timer
 {{- end }}

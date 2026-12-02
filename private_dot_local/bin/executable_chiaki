@@ -1,0 +1,4 @@
+#!/bin/sh
+# chiaki-ng-bin bundles its own Qt6 without org.kde.desktop QML controls;
+# unset the session-wide QT_QUICK_CONTROLS_STYLE so Main.qml loads cleanly.
+exec env -u QT_QUICK_CONTROLS_STYLE /usr/bin/chiaki "$@"

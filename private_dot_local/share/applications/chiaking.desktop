@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=chiaki-ng
+Comment=PlayStation Remote Play Client
+Exec=env -u QT_QUICK_CONTROLS_STYLE /usr/bin/chiaki
+Icon=chiaking
+Categories=Game;Network;RemoteAccess;
