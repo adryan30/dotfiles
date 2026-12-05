@@ -1,0 +1,90 @@
+# Network health monitor: WAN/LAN packet loss, hop-by-hop ISP fault isolation,
+# DNS timeout rate, IPv6 check, and website load timing.
+
+id = "potato/net-health"
+name = "Network Health"
+version = "1.0.0"
+plugin_api = 10
+author = "potato"
+license = "MIT"
+dependencies = ["python3", "ping", "ip", "dig", "curl"]
+tags = ["bar", "panel", "service", "network", "utility"]
+icon = "activity"
+description = "Monitor LAN vs WAN packet loss, ISP hop degradation, DNS timeouts, and website latency from the bar."
+
+[[setting]]
+key = "target_v4"
+type = "string"
+label_key = "settings.target_v4.label"
+description_key = "settings.target_v4.description"
+default = "1.1.1.1"
+
+[[setting]]
+key = "target_v6"
+type = "string"
+label_key = "settings.target_v6.label"
+description_key = "settings.target_v6.description"
+default = "2606:4700:4700::1111"
+
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 20
+min = 10
+max = 120
+
+[[setting]]
+key = "ping_count"
+type = "int"
+label_key = "settings.ping_count.label"
+description_key = "settings.ping_count.description"
+default = 8
+min = 4
+max = 20
+
+[[setting]]
+key = "warn_rtt_ms"
+type = "int"
+label_key = "settings.warn_rtt_ms.label"
+description_key = "settings.warn_rtt_ms.description"
+default = 150
+min = 30
+max = 1000
+
+[[widget]]
+id = "health"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "compact_when_healthy"
+  type = "bool"
+  label_key = "settings.compact_when_healthy.label"
+  description_key = "settings.compact_when_healthy.description"
+  default = false
+
+  [[widget.setting]]
+  key = "ok_color"
+  type = "select"
+  label_key = "settings.ok_color.label"
+  default = "tertiary"
+  options = [
+    { value = "tertiary", label_key = "colors.tertiary" },
+    { value = "primary", label_key = "colors.primary" },
+    { value = "on_surface_variant", label_key = "colors.muted" }
+  ]
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 560
+height = 640
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true

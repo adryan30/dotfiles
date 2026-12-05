@@ -1,0 +1,76 @@
+{
+  "title": "Network Health",
+  "colors": {
+    "tertiary": "Tertiary",
+    "primary": "Primary",
+    "muted": "Muted"
+  },
+  "settings": {
+    "target_v4": {
+      "label": "IPv4 probe target",
+      "description": "External IPv4 address used for quick loss and latency checks"
+    },
+    "target_v6": {
+      "label": "IPv6 probe target",
+      "description": "External IPv6 address checked in full diagnostics"
+    },
+    "refresh_interval": {
+      "label": "Refresh interval (s)",
+      "description": "Seconds between lightweight background checks"
+    },
+    "ping_count": {
+      "label": "Quick ping count",
+      "description": "Packets per quick check (sent at 0.1s spacing)"
+    },
+    "warn_rtt_ms": {
+      "label": "High latency threshold (ms)",
+      "description": "Flag healthy 0%-loss links as slow above this RTT"
+    },
+    "compact_when_healthy": {
+      "label": "Icon only when healthy",
+      "description": "Hide RTT text in the bar unless packet loss, DNS failure, or high latency occurs"
+    },
+    "ok_color": {
+      "label": "Healthy icon color"
+    }
+  },
+  "status": {
+    "loading": "Checking…",
+    "ok": "Healthy",
+    "wan_loss": "ISP / WAN packet loss",
+    "lan_loss": "Local router / LAN packet loss",
+    "dns_error": "DNS timeouts",
+    "high_latency": "High latency",
+    "offline": "Offline",
+    "error": "Probe error"
+  },
+  "widget": {
+    "tooltip": "{status}\nGateway ({gw}): {gw_summary}\nExternal ({ext}): {ext_summary}\nDNS: {dns_summary}\nClick for hop trace · Right-click to re-test",
+    "refresh_requested": "Running quick network check…",
+    "offline_label": "Off",
+    "dns_label": "DNS!"
+  },
+  "panel": {
+    "subtitle_healthy": "Healthy · {iface} · {rtt} ms",
+    "subtitle_degraded": "{status} · {iface}",
+    "quick_check": "Quick",
+    "full_trace": "Full trace",
+    "running": "Testing…",
+    "copy_report": "Copy report",
+    "copied": "Diagnostic report copied to clipboard",
+    "gateway": "Gateway",
+    "external": "External",
+    "dns": "DNS (UDP)",
+    "hops_title": "Route & Hop Packet Loss",
+    "hops_empty": "Click Full trace to run hop-by-hop ISP isolation, IPv6, and website timing tests.",
+    "hops_running": "Tracing route and pinging each hop…",
+    "ipv6_title": "IPv6 & Resolvers",
+    "web_title": "Website Timings",
+    "active_dns": "Active resolver: {server}",
+    "tcp_retrans": "TCP retransmits: {total} (+{delta} since last check)",
+    "first_bad_hop": "Loss starts at hop {ttl} ({ip}): {loss}% loss",
+    "all_hops_clean": "All tested hops returned 0% packet loss",
+    "updated": "Quick: {quick}  ·  Full trace: {full}",
+    "never": "never"
+  }
+}
