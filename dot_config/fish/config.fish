@@ -13,6 +13,11 @@ set -gx DOCKER_HOST unix://$XDG_RUNTIME_DIR/docker.sock
 # HashiCorp Vault — public mesh address (see infra's docs/agents/vault.md)
 set -gx VAULT_ADDR https://vault.adryan.me
 
+# Android SDK (android-sdk package; /etc/profile.d/android-sdk.sh is not sourced by fish)
+set -gx ANDROID_HOME /opt/android-sdk
+set -gx ANDROID_SDK_ROOT /opt/android-sdk
+fish_add_path --path --append $ANDROID_HOME/emulator $ANDROID_HOME/platform-tools $ANDROID_HOME/cmdline-tools/latest/bin $ANDROID_HOME/tools $ANDROID_HOME/tools/bin
+
 # overwrite greeting
 # potentially disabling fastfetch
 #function fish_greeting
