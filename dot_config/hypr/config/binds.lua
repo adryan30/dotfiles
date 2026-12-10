@@ -23,7 +23,8 @@ local noctCall = "noctalia msg "
 
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("ghostty"))
 hl.bind(mainMod .. " + B",      hl.dsp.exec_cmd("zen-browser"))
-hl.bind(mainMod .. " + D",      hl.dsp.exec_cmd("discord"))
+-- Temporary swap: Discord Phoenix instead of Discord ("discord").
+hl.bind(mainMod .. " + D",      hl.dsp.exec_cmd("discord-phoenix"))
 hl.bind(mainMod .. " + G",      hl.dsp.exec_cmd("steam"))
 hl.bind(mainMod .. " + A",           hl.dsp.exec_cmd(noctCall .. "panel-toggle launcher /sb"))
 hl.bind(mainMod .. " + SHIFT + A",   hl.dsp.exec_cmd("/home/potato/.local/bin/soundboard"))

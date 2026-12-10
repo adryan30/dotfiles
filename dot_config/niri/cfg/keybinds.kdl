@@ -11,7 +11,8 @@ binds {
     // ─── Applications ───
     Mod+Return                          hotkey-overlay-title="Open Terminal: Ghostty" { spawn "ghostty"; }
     Mod+B                               hotkey-overlay-title="Open Browser: Zen Browser" { spawn "zen-browser"; }
-    Mod+D                               hotkey-overlay-title="Open Discord" { spawn "discord"; }
+    // Temporary swap: Discord Phoenix instead of Discord (`spawn "discord"`).
+    Mod+D                               hotkey-overlay-title="Open Discord Phoenix" { spawn "discord-phoenix"; }
     Mod+G                               hotkey-overlay-title="Open Steam" { spawn "steam"; }
     Mod+Shift+G                         hotkey-overlay-title="Gaming mode: Steam on the TV" { spawn "/home/potato/.local/bin/gamescope-steam"; }
     Mod+A                               hotkey-overlay-title="Soundboard launcher (/sb)" { spawn-sh "noctalia msg panel-toggle launcher /sb"; }
