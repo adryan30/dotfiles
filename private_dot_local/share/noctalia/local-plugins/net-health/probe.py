@@ -239,7 +239,7 @@ def run_quick(args):
         f_gw = pool.submit(ping_host, gw, args.count, 0.1, False)
         f_ext1 = pool.submit(ping_host, args.target_v4, args.count, 0.1, False)
         f_ext2 = pool.submit(ping_host, args.target_v4_fallback, args.count, 0.1, False)
-        f_dns = pool.submit(dns_udp_probe, args.target_v4_fallback or "8.8.8.8", 4)
+        f_dns = pool.submit(dns_udp_probe, args.target_v4 or "8.8.8.8", 4)
         f_res = pool.submit(resolved_status)
 
         gw_res = f_gw.result()
@@ -277,9 +277,10 @@ def run_full(args):
         f_ext_v4 = pool.submit(ping_host, args.target_v4, hop_count, 0.1, False)
         f_fb_v4 = pool.submit(ping_host, args.target_v4_fallback, hop_count, 0.1, False)
         f_ext_v6 = pool.submit(ping_host, args.target_v6, hop_count, 0.1, True)
-        f_google_v6 = pool.submit(ping_host, "2001:4860:4860::8888", hop_count, 0.1, True)
-        f_dns_g = pool.submit(dns_udp_probe, args.target_v4_fallback or "8.8.8.8", 6)
-        f_dns_cf = pool.submit(dns_udp_probe, args.target_v4 or "1.1.1.1", 6)
+        alt_v6 = "2606:4700:4700::1111" if args.target_v6 != "2606:4700:4700::1111" else "2001:4860:4860::8888"
+        f_alt_v6 = pool.submit(ping_host, alt_v6, hop_count, 0.1, True)
+        f_dns_primary = pool.submit(dns_udp_probe, args.target_v4 or "8.8.8.8", 6)
+        f_dns_secondary = pool.submit(dns_udp_probe, args.target_v4_fallback or "9.9.9.9", 6)
         f_res = pool.submit(resolved_status)
         urls = ["https://www.google.com", "https://github.com", "https://www.cloudflare.com"]
         f_web = [pool.submit(curl_site, u, 6) for u in urls]
@@ -301,9 +302,9 @@ def run_full(args):
         ext_v4 = f_ext_v4.result()
         fb_v4 = f_fb_v4.result()
         ext_v6 = f_ext_v6.result()
-        google_v6 = f_google_v6.result()
-        dns_g = f_dns_g.result()
-        dns_cf = f_dns_cf.result()
+        alt_v6_res = f_alt_v6.result()
+        dns_primary = f_dns_primary.result()
+        dns_secondary = f_dns_secondary.result()
         res_stats = f_res.result()
         web = [f.result() for f in f_web]
 
@@ -326,7 +327,7 @@ def run_full(args):
                 first_bad = {"ttl": h["ttl"], "ip": h["ip"], "loss": h["loss"], "host": h["host"]}
                 break
 
-    status = classify(gw_res, ext_best, dns_g, args.warn_rtt)
+    status = classify(gw_res, ext_best, dns_primary, args.warn_rtt)
     return {
         "mode": "full",
         "timestamp": int(time.time()),
@@ -335,8 +336,8 @@ def run_full(args):
         "gateway": gw_res,
         "external": ext_best,
         "external_note": ext_note,
-        "dns": dns_g,
-        "dns_cf": dns_cf,
+        "dns": dns_primary,
+        "dns_cf": dns_secondary,
         "resolved": res_stats,
         "hops": hops,
         "first_bad_hop": first_bad,
@@ -344,7 +345,7 @@ def run_full(args):
             {"label": f"IPv4 {args.target_v4}", "ip": args.target_v4, "loss": ext_v4["loss"], "rtt_ms": ext_v4["rtt_ms"]},
             {"label": f"IPv4 {args.target_v4_fallback}", "ip": args.target_v4_fallback, "loss": fb_v4["loss"], "rtt_ms": fb_v4["rtt_ms"]},
             {"label": f"IPv6 {args.target_v6}", "ip": args.target_v6, "loss": ext_v6["loss"], "rtt_ms": ext_v6["rtt_ms"]},
-            {"label": "IPv6 2001:4860:4860::8888", "ip": "2001:4860:4860::8888", "loss": google_v6["loss"], "rtt_ms": google_v6["rtt_ms"]},
+            {"label": f"IPv6 {alt_v6}", "ip": alt_v6, "loss": alt_v6_res["loss"], "rtt_ms": alt_v6_res["rtt_ms"]},
         ],
         "web": web,
     }
@@ -353,9 +354,9 @@ def run_full(args):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["quick", "full"])
-    parser.add_argument("--target-v4", default="1.1.1.1")
-    parser.add_argument("--target-v4-fallback", default="8.8.8.8")
-    parser.add_argument("--target-v6", default="2606:4700:4700::1111")
+    parser.add_argument("--target-v4", default="8.8.8.8")
+    parser.add_argument("--target-v4-fallback", default="9.9.9.9")
+    parser.add_argument("--target-v6", default="2001:4860:4860::8888")
     parser.add_argument("--count", type=int, default=8)
     parser.add_argument("--warn-rtt", type=int, default=150)
     args = parser.parse_args()

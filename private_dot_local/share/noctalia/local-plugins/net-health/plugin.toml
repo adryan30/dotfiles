@@ -17,21 +17,21 @@ key = "target_v4"
 type = "string"
 label_key = "settings.target_v4.label"
 description_key = "settings.target_v4.description"
-default = "1.1.1.1"
+default = "8.8.8.8"
 
 [[setting]]
 key = "target_v4_fallback"
 type = "string"
 label_key = "settings.target_v4_fallback.label"
 description_key = "settings.target_v4_fallback.description"
-default = "8.8.8.8"
+default = "9.9.9.9"
 
 [[setting]]
 key = "target_v6"
 type = "string"
 label_key = "settings.target_v6.label"
 description_key = "settings.target_v6.description"
-default = "2606:4700:4700::1111"
+default = "2001:4860:4860::8888"
 
 [[setting]]
 key = "refresh_interval"

@@ -10,7 +10,7 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   status = "loading",
   iface = "",
   gateway = { host = "", loss = 0, rtt_ms = nil },
-  external = { host = "1.1.1.1", loss = 0, rtt_ms = nil },
+  external = { host = "8.8.8.8", loss = 0, rtt_ms = nil },
   dns = { server = "8.8.8.8", ok = 0, total = 0, fail = 0 },
   resolved = { current_dns = "", tcp_retrans = nil, delta_retrans = 0 },
   hops = {},
@@ -221,7 +221,7 @@ local function summaryRow()
 
   return ui.row({ gap = 8 }, {
     metricCard(tr("panel.gateway"), gwVal, gw.host or "none", lossColor(gw.loss)),
-    metricCard(tr("panel.external"), extVal, ext.host or "1.1.1.1", lossColor(ext.loss)),
+    metricCard(tr("panel.external"), extVal, ext.host or "8.8.8.8", lossColor(ext.loss)),
     metricCard(tr("panel.dns"), dnsVal, dnsSub, dnsCol),
   })
 end
@@ -310,7 +310,7 @@ local function targetsAndDnsSection()
     local g = snapshot.dns or {}
     local cf = snapshot.dns_cf
     table.insert(children, ui.label({
-      text = `UDP DNS: 8.8.8.8 {g.ok or 0}/{g.total or 0} ok  ·  1.1.1.1 {cf.ok or 0}/{cf.total or 0} ok`,
+      text = `UDP DNS: {g.server or "8.8.8.8"} {g.ok or 0}/{g.total or 0} ok  ·  {cf.server or "9.9.9.9"} {cf.ok or 0}/{cf.total or 0} ok`,
       fontSize = 11,
       color = "on_surface_variant",
     }))

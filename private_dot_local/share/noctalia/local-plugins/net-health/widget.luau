@@ -8,7 +8,7 @@ local COMMAND_KEY = "net_health_command"
 local snapshot = noctalia.state.get(STATE_KEY) or {
   status = "loading",
   gateway = { host = "", loss = 0, rtt_ms = nil },
-  external = { host = "1.1.1.1", loss = 0, rtt_ms = nil },
+  external = { host = "8.8.8.8", loss = 0, rtt_ms = nil },
   dns = { server = "8.8.8.8", ok = 0, total = 0, fail = 0 },
   resolved = { current_dns = "", tcp_retrans = nil, delta_retrans = 0 },
 }
@@ -142,7 +142,7 @@ local function render()
 
   local statusLabel = noctalia.tr("status." .. st)
   local gwHost = (snapshot.gateway and snapshot.gateway.host ~= "") and snapshot.gateway.host or "none"
-  local extHost = (snapshot.external and snapshot.external.host ~= "") and snapshot.external.host or "1.1.1.1"
+  local extHost = (snapshot.external and snapshot.external.host ~= "") and snapshot.external.host or "8.8.8.8"
   local extSummary = hostSummary(snapshot.external)
   if type(snapshot.external_note) == "string" and snapshot.external_note ~= "" then
     extSummary = `{extSummary} ({snapshot.external_note})`
