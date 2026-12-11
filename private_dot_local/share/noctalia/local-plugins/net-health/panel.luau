@@ -157,9 +157,17 @@ local function verdictBanner()
   elseif st == "dns_error" then
     detail = `Ping looks clean, but UDP DNS queries are timing out ({snapshot.dns.ok}/{snapshot.dns.total} ok).`
   elseif st == "ok" then
-    detail = `0% end-to-end loss to gateway ({snapshot.gateway.host}) and {snapshot.external.host}.`
+    if type(snapshot.external_note) == "string" and snapshot.external_note ~= "" then
+      detail = `0% loss via {snapshot.external.host} — note: {snapshot.external_note}.`
+    else
+      detail = `0% end-to-end loss to gateway ({snapshot.gateway.host}) and {snapshot.external.host}.`
+    end
   elseif st == "offline" then
-    detail = "No route or gateway unreachable."
+    if snapshot.gateway and snapshot.gateway.host ~= "" and (tonumber(snapshot.gateway.loss) or 100) < 100 then
+      detail = `Router ({snapshot.gateway.host}) is reachable, but all external probes failed.`
+    else
+      detail = "No default route or local router unreachable."
+    end
   end
 
   if snapshot.error and snapshot.error ~= "" then

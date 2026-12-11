@@ -143,12 +143,16 @@ local function render()
   local statusLabel = noctalia.tr("status." .. st)
   local gwHost = (snapshot.gateway and snapshot.gateway.host ~= "") and snapshot.gateway.host or "none"
   local extHost = (snapshot.external and snapshot.external.host ~= "") and snapshot.external.host or "1.1.1.1"
+  local extSummary = hostSummary(snapshot.external)
+  if type(snapshot.external_note) == "string" and snapshot.external_note ~= "" then
+    extSummary = `{extSummary} ({snapshot.external_note})`
+  end
   barWidget.setTooltip(noctalia.tr("widget.tooltip", {
     status = statusLabel,
     gw = gwHost,
     gw_summary = hostSummary(snapshot.gateway),
     ext = extHost,
-    ext_summary = hostSummary(snapshot.external),
+    ext_summary = extSummary,
     dns_summary = dnsSummary(),
   }))
 end

@@ -7,8 +7,12 @@
   },
   "settings": {
     "target_v4": {
-      "label": "IPv4 probe target",
-      "description": "External IPv4 address used for quick loss and latency checks"
+      "label": "Primary IPv4 target",
+      "description": "Primary external IPv4 address used for quick loss and latency checks"
+    },
+    "target_v4_fallback": {
+      "label": "Fallback IPv4 target",
+      "description": "Secondary external IPv4 address so a single unreachable host never triggers false Offline"
     },
     "target_v6": {
       "label": "IPv6 probe target",

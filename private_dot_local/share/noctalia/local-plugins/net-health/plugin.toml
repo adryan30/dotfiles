@@ -20,6 +20,13 @@ description_key = "settings.target_v4.description"
 default = "1.1.1.1"
 
 [[setting]]
+key = "target_v4_fallback"
+type = "string"
+label_key = "settings.target_v4_fallback.label"
+description_key = "settings.target_v4_fallback.description"
+default = "8.8.8.8"
+
+[[setting]]
 key = "target_v6"
 type = "string"
 label_key = "settings.target_v6.label"

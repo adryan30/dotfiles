@@ -12,6 +12,7 @@ local snapshot = {
   iface = "",
   gateway = { host = "", loss = 0, rtt_ms = nil, ok = false },
   external = { host = "1.1.1.1", loss = 0, rtt_ms = nil, ok = false },
+  external_note = "",
   dns = { server = "8.8.8.8", ok = 0, total = 0, fail = 0, avg_ms = nil },
   dns_cf = nil,
   resolved = { current_dns = "", tcp_retrans = nil, delta_retrans = 0 },
@@ -72,6 +73,7 @@ local function probeCommand(mode)
     shellQuote(script),
     shellQuote(mode),
     "--target-v4", shellQuote(cfgString("target_v4", "1.1.1.1")),
+    "--target-v4-fallback", shellQuote(cfgString("target_v4_fallback", "8.8.8.8")),
     "--target-v6", shellQuote(cfgString("target_v6", "2606:4700:4700::1111")),
     "--count", tostring(cfgInt("ping_count", 8, 4, 20)),
     "--warn-rtt", tostring(cfgInt("warn_rtt_ms", 150, 30, 1000)),
@@ -95,6 +97,7 @@ local function applyCommon(data)
   if type(data.external) == "table" then
     snapshot.external = data.external
   end
+  snapshot.external_note = type(data.external_note) == "string" and data.external_note or ""
   if type(data.dns) == "table" then
     snapshot.dns = data.dns
   end
@@ -229,6 +232,9 @@ local function buildReport()
   table.insert(lines, "")
   table.insert(lines, `Gateway ({snapshot.gateway.host}): {snapshot.gateway.loss}% loss, {fmtRtt(snapshot.gateway.rtt_ms)}`)
   table.insert(lines, `External ({snapshot.external.host}): {snapshot.external.loss}% loss, {fmtRtt(snapshot.external.rtt_ms)}`)
+  if snapshot.external_note and snapshot.external_note ~= "" then
+    table.insert(lines, `Note: {snapshot.external_note}`)
+  end
   if snapshot.dns and (snapshot.dns.total or 0) > 0 then
     table.insert(lines, `DNS UDP @{snapshot.dns.server}: {snapshot.dns.ok}/{snapshot.dns.total} ok`)
   end

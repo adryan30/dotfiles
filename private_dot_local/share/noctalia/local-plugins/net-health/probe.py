@@ -191,12 +191,38 @@ def curl_site(url, max_time=6):
     }
 
 
+def pick_external(primary, fallback):
+    """Choose the healthier of two independent IPv4 targets so a single
+    unreachable/rate-limited endpoint (e.g. ISP peering drop to 1.1.1.1) does
+    not falsely mark the entire connection offline or degraded."""
+    if not fallback or not fallback.get("host") or fallback["host"] == primary["host"]:
+        return primary, ""
+
+    p_loss = primary["loss"]
+    f_loss = fallback["loss"]
+
+    if p_loss <= f_loss:
+        best, other = primary, fallback
+    else:
+        best, other = fallback, primary
+
+    note = ""
+    if best["loss"] == 0.0 and other["loss"] > 0.0:
+        if other["loss"] >= 100.0:
+            note = f"{other['host']} unreachable (fallback {best['host']} ok)"
+        else:
+            note = f"{other['host']} {other['loss']:.0f}% loss ({best['host']} 0%)"
+    return best, note
+
+
 def classify(gw_res, ext_res, dns_res, warn_rtt_ms):
     if not gw_res["host"] or gw_res["loss"] >= 100.0:
         return "offline"
     if gw_res["loss"] > 0.0:
         return "lan_loss"
     if ext_res["loss"] >= 100.0:
+        if dns_res and dns_res.get("ok", 0) > 0:
+            return "wan_loss"
         return "offline"
     if ext_res["loss"] > 0.0:
         return "wan_loss"
@@ -209,25 +235,29 @@ def classify(gw_res, ext_res, dns_res, warn_rtt_ms):
 
 def run_quick(args):
     gw, iface = detect_default_route()
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=5) as pool:
         f_gw = pool.submit(ping_host, gw, args.count, 0.1, False)
-        f_ext = pool.submit(ping_host, args.target_v4, args.count, 0.1, False)
-        f_dns = pool.submit(dns_udp_probe, "8.8.8.8", 4)
+        f_ext1 = pool.submit(ping_host, args.target_v4, args.count, 0.1, False)
+        f_ext2 = pool.submit(ping_host, args.target_v4_fallback, args.count, 0.1, False)
+        f_dns = pool.submit(dns_udp_probe, args.target_v4_fallback or "8.8.8.8", 4)
         f_res = pool.submit(resolved_status)
 
         gw_res = f_gw.result()
-        ext_res = f_ext.result()
+        ext1 = f_ext1.result()
+        ext2 = f_ext2.result()
         dns_res = f_dns.result()
         res_stats = f_res.result()
 
-    status = classify(gw_res, ext_res, dns_res, args.warn_rtt)
+    ext_best, ext_note = pick_external(ext1, ext2)
+    status = classify(gw_res, ext_best, dns_res, args.warn_rtt)
     return {
         "mode": "quick",
         "timestamp": int(time.time()),
         "iface": iface or "none",
         "status": status,
         "gateway": gw_res,
-        "external": ext_res,
+        "external": ext_best,
+        "external_note": ext_note,
         "dns": dns_res,
         "resolved": res_stats,
     }
@@ -245,11 +275,11 @@ def run_full(args):
         f_hop_pings = [pool.submit(ping_host, h["ip"], hop_count, 0.1, False) for h in hops_raw]
         f_hop_rdns = [pool.submit(reverse_dns, h["ip"]) for h in hops_raw]
         f_ext_v4 = pool.submit(ping_host, args.target_v4, hop_count, 0.1, False)
-        f_google_v4 = pool.submit(ping_host, "8.8.8.8", hop_count, 0.1, False)
+        f_fb_v4 = pool.submit(ping_host, args.target_v4_fallback, hop_count, 0.1, False)
         f_ext_v6 = pool.submit(ping_host, args.target_v6, hop_count, 0.1, True)
         f_google_v6 = pool.submit(ping_host, "2001:4860:4860::8888", hop_count, 0.1, True)
-        f_dns_g = pool.submit(dns_udp_probe, "8.8.8.8", 6)
-        f_dns_cf = pool.submit(dns_udp_probe, "1.1.1.1", 6)
+        f_dns_g = pool.submit(dns_udp_probe, args.target_v4_fallback or "8.8.8.8", 6)
+        f_dns_cf = pool.submit(dns_udp_probe, args.target_v4 or "1.1.1.1", 6)
         f_res = pool.submit(resolved_status)
         urls = ["https://www.google.com", "https://github.com", "https://www.cloudflare.com"]
         f_web = [pool.submit(curl_site, u, 6) for u in urls]
@@ -269,7 +299,7 @@ def run_full(args):
             })
 
         ext_v4 = f_ext_v4.result()
-        google_v4 = f_google_v4.result()
+        fb_v4 = f_fb_v4.result()
         ext_v6 = f_ext_v6.result()
         google_v6 = f_google_v6.result()
         dns_g = f_dns_g.result()
@@ -285,23 +315,26 @@ def run_full(args):
         "ok": bool(gw_entry and gw_entry["loss"] < 100.0),
     }
 
+    ext_best, ext_note = pick_external(ext_v4, fb_v4)
+
     # Only blame an intermediate hop when end-to-end loss actually exists
     # (intermediate routers often ICMP rate-limit replies while forwarding cleanly).
     first_bad = None
-    if gw_res["loss"] > 0.0 or ext_v4["loss"] > 0.0:
+    if gw_res["loss"] > 0.0 or ext_best["loss"] > 0.0:
         for h in hops:
             if h["loss"] > 0.0:
                 first_bad = {"ttl": h["ttl"], "ip": h["ip"], "loss": h["loss"], "host": h["host"]}
                 break
 
-    status = classify(gw_res, ext_v4, dns_g, args.warn_rtt)
+    status = classify(gw_res, ext_best, dns_g, args.warn_rtt)
     return {
         "mode": "full",
         "timestamp": int(time.time()),
         "iface": iface or "none",
         "status": status,
         "gateway": gw_res,
-        "external": ext_v4,
+        "external": ext_best,
+        "external_note": ext_note,
         "dns": dns_g,
         "dns_cf": dns_cf,
         "resolved": res_stats,
@@ -309,7 +342,7 @@ def run_full(args):
         "first_bad_hop": first_bad,
         "destinations": [
             {"label": f"IPv4 {args.target_v4}", "ip": args.target_v4, "loss": ext_v4["loss"], "rtt_ms": ext_v4["rtt_ms"]},
-            {"label": "IPv4 8.8.8.8", "ip": "8.8.8.8", "loss": google_v4["loss"], "rtt_ms": google_v4["rtt_ms"]},
+            {"label": f"IPv4 {args.target_v4_fallback}", "ip": args.target_v4_fallback, "loss": fb_v4["loss"], "rtt_ms": fb_v4["rtt_ms"]},
             {"label": f"IPv6 {args.target_v6}", "ip": args.target_v6, "loss": ext_v6["loss"], "rtt_ms": ext_v6["rtt_ms"]},
             {"label": "IPv6 2001:4860:4860::8888", "ip": "2001:4860:4860::8888", "loss": google_v6["loss"], "rtt_ms": google_v6["rtt_ms"]},
         ],
@@ -321,6 +354,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["quick", "full"])
     parser.add_argument("--target-v4", default="1.1.1.1")
+    parser.add_argument("--target-v4-fallback", default="8.8.8.8")
     parser.add_argument("--target-v6", default="2606:4700:4700::1111")
     parser.add_argument("--count", type=int, default=8)
     parser.add_argument("--warn-rtt", type=int, default=150)
