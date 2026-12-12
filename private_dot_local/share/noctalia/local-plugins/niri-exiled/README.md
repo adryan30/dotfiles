@@ -16,15 +16,15 @@ Noctalia Shell (`plugin_api = 10`) status widget, attached control panel, and ba
 
 ## Local Installation
 
-Symlink this directory into Noctalia's local plugins folder:
+Copy this directory into Noctalia's local plugins folder (if managed by chezmoi, place it under `$(chezmoi source-path)/private_dot_local/share/noctalia/local-plugins/niri-exiled` and run `chezmoi apply`):
 
 ```bash
-ln -sfn /home/potato/Developer/niri-exiled/noctalia-plugin \
-  ~/.local/share/noctalia/local-plugins/niri-exiled
+cp -R ./noctalia-plugin ~/.local/share/noctalia/local-plugins/niri-exiled
+noctalia msg plugins enable potato/niri-exiled
 ```
 
 Validate the plugin manifest, settings, and translations with:
 
 ```bash
-noctalia plugins lint /home/potato/Developer/niri-exiled/noctalia-plugin
+noctalia plugins lint ./noctalia-plugin
 ```

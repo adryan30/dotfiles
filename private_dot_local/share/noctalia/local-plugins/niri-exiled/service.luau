@@ -200,7 +200,7 @@ local function dispatchAction(action)
   elseif action == "open-browser" then
     runAction("niri-exiled ctl open-browser", false, STATUS_TIMEOUT_MS)
   elseif action == "toggle-overlay" then
-    runAction("niri-exiled ctl trigger toggle-overlay", false, STATUS_TIMEOUT_MS)
+    runAction("niri-exiled ctl toggle-overlay", false, STATUS_TIMEOUT_MS)
   end
 end
 
