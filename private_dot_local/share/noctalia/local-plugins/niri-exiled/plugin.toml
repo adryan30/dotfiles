@@ -1,0 +1,46 @@
+# Noctalia Shell plugin for niri-exiled (Path of Exile 2 Wayland overlay).
+
+id = "potato/niri-exiled"
+name = "niri-exiled"
+version = "0.1.0"
+plugin_api = 10
+author = "potato"
+license = "MIT"
+dependencies = ["niri-exiled"]
+tags = ["bar", "panel", "service", "gaming", "poe2"]
+icon = "diamond"
+description = "Monitor and control the niri-exiled Path of Exile 2 overlay service from the Noctalia bar."
+
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 5
+min = 2
+max = 60
+
+[[widget]]
+id = "status"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_league"
+  type = "bool"
+  label_key = "settings.show_league.label"
+  description_key = "settings.show_league.description"
+  default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = 360
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true

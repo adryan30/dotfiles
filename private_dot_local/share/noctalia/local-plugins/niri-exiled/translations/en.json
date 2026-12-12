@@ -1,0 +1,66 @@
+{
+  "title": "niri-exiled",
+  "settings": {
+    "refresh_interval": {
+      "label": "Refresh interval (s)",
+      "description": "Seconds between background status polls of niri-exiled"
+    },
+    "show_league": {
+      "label": "Show league badge",
+      "description": "Display the active Path of Exile 2 league next to the bar icon while running"
+    }
+  },
+  "status": {
+    "loading": "Checking…",
+    "stopped": "Stopped",
+    "running": "Running",
+    "poe2_active": "PoE2 Active",
+    "poe2_focused": "PoE2 Focused"
+  },
+  "values": {
+    "none": "—",
+    "off": "Off",
+    "stopped": "Stopped",
+    "active": "Active",
+    "armed": "Armed",
+    "disabled": "Disabled",
+    "focused": "Focused",
+    "detected": "Detected",
+    "not_detected": "Not detected"
+  },
+  "widget": {
+    "tooltip": "niri-exiled · {status}\nPoE2: {game}\nLeague: {league}\nKey injector: {injector}\nClipboardWatch: {clipboard}\nLeft-click: panel · Right-click: {right_click}",
+    "right_click_settings": "open settings",
+    "right_click_start": "start service"
+  },
+  "panel": {
+    "subtitle_running": "{status} · {league}",
+    "detail_stopped": "Service is not running. Start niri-exiled to enable the Path of Exile 2 overlay.",
+    "detail_running": "Service is running and waiting for Path of Exile 2.",
+    "detail_detected": "Path of Exile 2 detected. Focus the game to use price checks and keybinds.",
+    "detail_focused": "Path of Exile 2 is focused. Overlay and price-check triggers are active.",
+    "league": "League",
+    "key_injector": "Key Injector",
+    "clipboard_watch": "ClipboardWatch",
+    "overlay_host": "Overlay Host",
+    "host_ready": "Ready · {cookies}c",
+    "host_standby": "Standby · {cookies}c",
+    "actions_title": "Controls",
+    "updated": "Updated: {time}",
+    "never": "never"
+  },
+  "actions": {
+    "start": "Start",
+    "starting": "Starting…",
+    "stop": "Stop",
+    "restart": "Restart",
+    "refresh": "Refresh",
+    "open_settings": "Settings",
+    "open_browser": "Trade2 Browser",
+    "toggle_overlay": "Toggle Overlay"
+  },
+  "errors": {
+    "command_timeout": "Command timed out",
+    "command_failed": "Command failed"
+  }
+}

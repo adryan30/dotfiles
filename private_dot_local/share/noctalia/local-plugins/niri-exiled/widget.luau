@@ -1,0 +1,188 @@
+--!nonstrict
+-- niri-exiled bar widget: shows service state, PoE2 focus/detection, and optional league badge.
+
+local PANEL_ID = "potato/niri-exiled:panel"
+local STATE_KEY = "niri_exiled_snapshot"
+local COMMAND_KEY = "niri_exiled_command"
+
+local snapshot = noctalia.state.get(STATE_KEY) or {
+  status = "loading",
+  running = false,
+  gameDetected = false,
+  gameFocused = false,
+  league = "",
+  hostRunning = false,
+  keyInjector = "",
+  clipboardWatch = false,
+  clipboardWatchEnabled = false,
+  cookies = 0,
+}
+
+local requestId = 0
+
+local function sendCommand(action)
+  requestId += 1
+  noctalia.state.set(COMMAND_KEY, {
+    action = action,
+    requestId = `widget-{requestId}`,
+  })
+end
+
+local function shortLeague(name)
+  local s = noctalia.string.trim(tostring(name or ""))
+  if s == "" then
+    return ""
+  end
+  if #s > 12 then
+    return string.sub(s, 1, 11) .. "…"
+  end
+  return s
+end
+
+local function statusLabel()
+  if not snapshot.running then
+    if snapshot.status == "loading" then
+      return noctalia.tr("status.loading")
+    end
+    return noctalia.tr("status.stopped")
+  end
+  if snapshot.gameFocused then
+    return noctalia.tr("status.poe2_focused")
+  end
+  if snapshot.gameDetected then
+    return noctalia.tr("status.poe2_active")
+  end
+  return noctalia.tr("status.running")
+end
+
+local function gameLabel()
+  if not snapshot.running then
+    return noctalia.tr("values.none")
+  end
+  if snapshot.gameFocused then
+    return noctalia.tr("values.focused")
+  end
+  if snapshot.gameDetected then
+    return noctalia.tr("values.detected")
+  end
+  return noctalia.tr("values.not_detected")
+end
+
+local function clipboardLabel()
+  if not snapshot.running then
+    return noctalia.tr("values.off")
+  end
+  if snapshot.clipboardWatch then
+    return noctalia.tr("values.active")
+  end
+  if snapshot.clipboardWatchEnabled then
+    return noctalia.tr("values.armed")
+  end
+  return noctalia.tr("values.disabled")
+end
+
+local function render()
+  local showLeague = noctalia.getConfig("show_league") ~= false
+  local running = snapshot.running == true
+  local detected = running and (snapshot.gameDetected == true or snapshot.gameFocused == true)
+  local focused = running and snapshot.gameFocused == true
+
+  local iconColor = "on_surface_variant"
+  local text = ""
+  local textColor = "on_surface_variant"
+  local showDot = false
+  local dotColor = "tertiary"
+
+  if detected then
+    iconColor = focused and "primary" or "tertiary"
+    textColor = focused and "primary" or "tertiary"
+    showDot = true
+    dotColor = focused and "primary" or "tertiary"
+  elseif running then
+    iconColor = "on_surface"
+    textColor = "on_surface_variant"
+  end
+
+  if running and showLeague then
+    text = shortLeague(snapshot.league)
+  end
+
+  local children = {
+    ui.glyph({
+      name = "diamond",
+      size = 16,
+      color = iconColor,
+    }),
+  }
+
+  if text ~= "" then
+    table.insert(children, ui.label({
+      text = text,
+      fontWeight = detected and "bold" or "normal",
+      color = textColor,
+    }))
+  end
+
+  if showDot then
+    table.insert(children, ui.box({
+      width = 7,
+      height = 7,
+      radius = 4,
+      fill = dotColor,
+    }))
+  end
+
+  local container = barWidget.isVertical() and ui.column or ui.row
+  barWidget.render(container({ gap = 5, align = "center" }, children))
+
+  local leagueVal = (running and snapshot.league ~= "") and snapshot.league or noctalia.tr("values.none")
+  local injectorVal = (running and snapshot.keyInjector ~= "") and snapshot.keyInjector or noctalia.tr("values.none")
+  local rightClickHint = running and noctalia.tr("widget.right_click_settings") or noctalia.tr("widget.right_click_start")
+
+  barWidget.setTooltip(noctalia.tr("widget.tooltip", {
+    status = statusLabel(),
+    game = gameLabel(),
+    league = leagueVal,
+    injector = injectorVal,
+    clipboard = clipboardLabel(),
+    right_click = rightClickHint,
+  }))
+end
+
+noctalia.state.watch(STATE_KEY, function(value)
+  if type(value) == "table" then
+    snapshot = value
+    render()
+  end
+end)
+
+render()
+
+function update()
+  render()
+end
+
+function onConfigChanged()
+  render()
+end
+
+function onClick()
+  noctalia.togglePanel(PANEL_ID)
+end
+
+function onRightClick()
+  if snapshot.running then
+    sendCommand("open-settings")
+  else
+    sendCommand("start")
+  end
+end
+
+function onIpc(event, _payload)
+  if event == "panel" then
+    noctalia.togglePanel(PANEL_ID)
+  elseif event == "refresh" or event == "start" or event == "stop" or event == "restart"
+    or event == "open-settings" or event == "open-browser" or event == "toggle-overlay" then
+    sendCommand(event)
+  end
+end
