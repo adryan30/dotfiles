@@ -16,6 +16,12 @@ binds {
     Mod+G                               hotkey-overlay-title="Open Steam" { spawn "steam"; }
     Mod+Shift+G                         hotkey-overlay-title="Gaming mode: Steam on the TV" { spawn "/home/potato/.local/bin/gamescope-steam"; }
     Mod+P                               hotkey-overlay-title="Toggle PoE2 Price Check" { spawn "/home/potato/.local/bin/poe2-price-check-toggle"; }
+    // niri-exiled — focus-gated PoE2 Exiled Exchange 2 overlay triggers (no-op unless PoE2 is focused).
+    Mod+Alt+D                           hotkey-overlay-title="PoE2: Price Check (locked)" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "price-check-locked"; }
+    Mod+Shift+D                         hotkey-overlay-title="PoE2: Item Check" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "item-check"; }
+    Mod+Shift+Space                     hotkey-overlay-title="PoE2: Toggle Overlay" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "toggle-overlay"; }
+    Mod+Alt+S                           hotkey-overlay-title="PoE2: niri-exiled Settings" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "open-settings"; }
+    Mod+F5                              hotkey-overlay-title="PoE2: Chat Macro #1 (/hideout)" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "chat" "0"; }
     Mod+A                               hotkey-overlay-title="Soundboard launcher (/sb)" { spawn-sh "noctalia msg panel-toggle launcher /sb"; }
     Mod+Shift+A                         hotkey-overlay-title="Open Soundboard GUI" { spawn "/home/potato/.local/bin/soundboard"; }
 

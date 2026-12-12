@@ -94,3 +94,23 @@
         default-column-width { fixed 960; }
         default-window-height { fixed 1120; }
     }
+
+    // niri-exiled — transparent wlr-layer-shell Exiled Exchange 2 overlay over PoE2.
+    layer-rule {
+        match namespace="^niri-exiled$"
+        shadow {
+            off
+        }
+        background-effect {
+            blur false
+            xray false
+        }
+    }
+
+    // niri-exiled settings and in-app browser windows float centered.
+    window-rule {
+        match app-id="^niri-exiled$"
+        open-floating true
+        default-column-width { fixed 1160; }
+        default-window-height { fixed 820; }
+    }
