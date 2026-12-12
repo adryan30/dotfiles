@@ -15,7 +15,6 @@ binds {
     Mod+D                               hotkey-overlay-title="Open Discord Phoenix" { spawn "discord-phoenix"; }
     Mod+G                               hotkey-overlay-title="Open Steam" { spawn "steam"; }
     Mod+Shift+G                         hotkey-overlay-title="Gaming mode: Steam on the TV" { spawn "/home/potato/.local/bin/gamescope-steam"; }
-    Mod+P                               hotkey-overlay-title="Toggle PoE2 Price Check" { spawn "/home/potato/.local/bin/poe2-price-check-toggle"; }
     // niri-exiled — focus-gated PoE2 Exiled Exchange 2 overlay triggers (no-op unless PoE2 is focused).
     Mod+Alt+D                           hotkey-overlay-title="PoE2: Price Check (locked)" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "price-check-locked"; }
     Mod+Shift+D                         hotkey-overlay-title="PoE2: Item Check" { spawn "/home/potato/.local/bin/niri-exiled" "ctl" "trigger" "item-check"; }

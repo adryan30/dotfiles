@@ -86,15 +86,6 @@
         open-focused false
     }
 
-    // PoE2 Price Check — native Wayland clipboard-driven trade overlay (Mod+P toggle).
-    window-rule {
-        match app-id="^poe2-price-check$"
-        open-floating true
-        default-floating-position x=24 y=24 relative-to="top-right"
-        default-column-width { fixed 960; }
-        default-window-height { fixed 1120; }
-    }
-
     // niri-exiled — transparent wlr-layer-shell Exiled Exchange 2 overlay over PoE2.
     layer-rule {
         match namespace="^niri-exiled$"
