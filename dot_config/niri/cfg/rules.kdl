@@ -79,3 +79,33 @@
         match app-id="^gamescope$"
         variable-refresh-rate true
     }
+
+    // Keep autostarted T3 Code out of focus on boot (moved to workspace 3 by niri-dynamic-float).
+    window-rule {
+        match at-startup=true app-id="^com\\.t3tools\\.T3Code$"
+        open-focused false
+    }
+
+    // Exiled Exchange 2 (PoE2 trade overlay via XWayland / xwayland-satellite).
+    // Disable global blur, corner rounding, and window chrome so the transparent
+    // overlay doesn't blur or frame Path of Exile 2 underneath.
+    window-rule {
+        match app-id=r#"(?i)^exiled-exchange-2$"#
+        open-floating true
+        open-focused false
+        geometry-corner-radius 0
+        clip-to-geometry false
+        draw-border-with-background false
+        background-effect {
+            blur false
+        }
+        focus-ring {
+            off
+        }
+        border {
+            off
+        }
+        shadow {
+            off
+        }
+    }
