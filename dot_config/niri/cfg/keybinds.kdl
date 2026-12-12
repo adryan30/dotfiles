@@ -15,6 +15,7 @@ binds {
     Mod+D                               hotkey-overlay-title="Open Discord Phoenix" { spawn "discord-phoenix"; }
     Mod+G                               hotkey-overlay-title="Open Steam" { spawn "steam"; }
     Mod+Shift+G                         hotkey-overlay-title="Gaming mode: Steam on the TV" { spawn "/home/potato/.local/bin/gamescope-steam"; }
+    Mod+P                               hotkey-overlay-title="Toggle PoE2 Price Check" { spawn "/home/potato/.local/bin/poe2-price-check-toggle"; }
     Mod+A                               hotkey-overlay-title="Soundboard launcher (/sb)" { spawn-sh "noctalia msg panel-toggle launcher /sb"; }
     Mod+Shift+A                         hotkey-overlay-title="Open Soundboard GUI" { spawn "/home/potato/.local/bin/soundboard"; }
 
