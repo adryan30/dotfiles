@@ -2,8 +2,8 @@
   "title": "niri-exiled",
   "settings": {
     "refresh_interval": {
-      "label": "Refresh interval (s)",
-      "description": "Seconds between background status polls of niri-exiled"
+      "label": "Reconnect interval (s)",
+      "description": "Seconds between SSE reconnect attempts while niri-exiled is stopped"
     },
     "show_league": {
       "label": "Show league badge",
@@ -21,6 +21,8 @@
     "none": "—",
     "off": "Off",
     "stopped": "Stopped",
+    "ready": "Ready",
+    "standby": "Standby",
     "active": "Active",
     "armed": "Armed",
     "disabled": "Disabled",
@@ -40,11 +42,14 @@
     "detail_detected": "Path of Exile 2 detected. Focus the game to use price checks and keybinds.",
     "detail_focused": "Path of Exile 2 is focused. Overlay and price-check triggers are active.",
     "league": "League",
+    "trade_auth": "Trade2 Auth",
+    "trade_ok": "OK · {cookies}c",
+    "trade_expiring": "Expiring soon",
+    "trade_missing": "Login needed",
     "key_injector": "Key Injector",
     "clipboard_watch": "ClipboardWatch",
+    "whisper_alerts": "Whisper Alerts",
     "overlay_host": "Overlay Host",
-    "host_ready": "Ready · {cookies}c",
-    "host_standby": "Standby · {cookies}c",
     "actions_title": "Controls",
     "updated": "Updated: {time}",
     "never": "never"
@@ -57,6 +62,7 @@
     "refresh": "Refresh",
     "open_settings": "Settings",
     "open_browser": "Trade2 Browser",
+    "refresh_trade_login": "Refresh Trade2 Login",
     "toggle_overlay": "Toggle Overlay"
   },
   "errors": {

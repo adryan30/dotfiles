@@ -1,6 +1,6 @@
 --!nonstrict
 -- niri-exiled popup panel: service state, PoE2 detection, league, key injector,
--- clipboardWatch status, and quick service/overlay actions.
+-- clipboardWatch, Trade2 cookie health, whisper alerts, and quick actions.
 
 local tr = noctalia.tr
 local STATE_KEY = "niri_exiled_snapshot"
@@ -17,6 +17,8 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   clipboardWatch = false,
   clipboardWatchEnabled = false,
   cookies = 0,
+  tradeHealthStatus = "missing",
+  clientLogActive = false,
   busy = false,
   actionBusy = false,
   error = "",
@@ -181,15 +183,42 @@ local function metricsGrid()
     end
   end
 
+  local tradeVal = tr("values.none")
+  local tradeCol = "on_surface_variant"
+  if running then
+    local th = snapshot.tradeHealthStatus or "missing"
+    if th == "ok" then
+      tradeVal = tr("panel.trade_ok", { cookies = tonumber(snapshot.cookies) or 0 })
+      tradeCol = "tertiary"
+    elseif th == "expiring" then
+      tradeVal = tr("panel.trade_expiring")
+      tradeCol = "primary"
+    else
+      tradeVal = tr("panel.trade_missing")
+      tradeCol = "error"
+    end
+  end
+
+  local whisperVal = tr("values.off")
+  local whisperCol = "on_surface_variant"
+  if running then
+    if snapshot.clientLogActive then
+      whisperVal = tr("values.active")
+      whisperCol = "tertiary"
+    else
+      whisperVal = tr("values.standby")
+      whisperCol = "on_surface_variant"
+    end
+  end
+
   local hostVal = tr("values.stopped")
   local hostCol = "on_surface_variant"
   if running then
-    local cookies = tonumber(snapshot.cookies) or 0
     if snapshot.hostRunning then
-      hostVal = tr("panel.host_ready", { cookies = cookies })
+      hostVal = tr("values.ready")
       hostCol = "tertiary"
     else
-      hostVal = tr("panel.host_standby", { cookies = cookies })
+      hostVal = tr("values.standby")
       hostCol = "on_surface"
     end
   end
@@ -197,10 +226,14 @@ local function metricsGrid()
   return ui.column({ gap = 6, align = "stretch" }, {
     ui.row({ gap = 6 }, {
       infoCard(tr("panel.league"), leagueVal, leagueCol),
-      infoCard(tr("panel.key_injector"), injectorVal, injectorCol),
+      infoCard(tr("panel.trade_auth"), tradeVal, tradeCol),
     }),
     ui.row({ gap = 6 }, {
       infoCard(tr("panel.clipboard_watch"), clipVal, clipCol),
+      infoCard(tr("panel.key_injector"), injectorVal, injectorCol),
+    }),
+    ui.row({ gap = 6 }, {
+      infoCard(tr("panel.whisper_alerts"), whisperVal, whisperCol),
       infoCard(tr("panel.overlay_host"), hostVal, hostCol),
     }),
   })
@@ -209,6 +242,7 @@ end
 local function actionsSection()
   local running = snapshot.running == true
   local busy = snapshot.actionBusy == true
+  local needsTradeAuth = running and (snapshot.tradeHealthStatus ~= "ok")
 
   local serviceRow
   if running then
@@ -258,20 +292,20 @@ local function actionsSection()
     ui.button({
       text = tr("actions.open_settings"),
       glyph = "settings",
-      variant = running and "primary" or "outline",
+      variant = (running and not needsTradeAuth) and "primary" or "outline",
       controlSize = "sm",
       flexGrow = 1,
       enabled = running and not busy,
       onClick = function() send("open-settings") end,
     }),
     ui.button({
-      text = tr("actions.open_browser"),
+      text = needsTradeAuth and tr("actions.refresh_trade_login") or tr("actions.open_browser"),
       glyph = "world",
-      variant = "outline",
+      variant = needsTradeAuth and "primary" or "outline",
       controlSize = "sm",
       flexGrow = 1,
       enabled = running and not busy,
-      onClick = function() send("open-browser") end,
+      onClick = function() send("refresh-trade-login") end,
     }),
   })
 

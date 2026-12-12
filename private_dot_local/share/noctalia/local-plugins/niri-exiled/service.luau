@@ -1,9 +1,11 @@
 --!nonstrict
--- niri-exiled background service: polls `niri-exiled ctl status` and dispatches
--- lifecycle & overlay control commands from the bar widget and popup panel.
+-- niri-exiled background service: subscribes to the backend's SSE `/status-stream`
+-- for instant event-driven updates (reconnecting automatically on `update()`),
+-- and dispatches lifecycle & overlay control commands from the bar widget and panel.
 
 local STATE_KEY = "niri_exiled_snapshot"
 local COMMAND_KEY = "niri_exiled_command"
+local STREAM_URL = "http://127.0.0.1:8584/status-stream"
 local STATUS_TIMEOUT_MS = 4000
 local ACTION_TIMEOUT_MS = 8000
 local STUCK_SEC = 12
@@ -19,6 +21,8 @@ local snapshot = {
   clipboardWatch = false,
   clipboardWatchEnabled = false,
   cookies = 0,
+  tradeHealthStatus = "missing", -- "ok" | "expiring" | "missing"
+  clientLogActive = false,
   busy = false,
   actionBusy = false,
   error = "",
@@ -26,8 +30,7 @@ local snapshot = {
   revision = 0,
 }
 
-local pollPending = false
-local pollStartedAt = 0
+local streamHandle = nil
 local actionPending = false
 local actionStartedAt = 0
 
@@ -50,12 +53,12 @@ local function cfgInt(key, fallback, minVal, maxVal)
   return math.max(minVal, math.min(maxVal, math.floor(n)))
 end
 
-local function refreshIntervalMs()
+local function reconnectIntervalMs()
   return cfgInt("refresh_interval", 5, 2, 60) * 1000
 end
 
 local function publish()
-  snapshot.busy = pollPending
+  snapshot.busy = false
   snapshot.actionBusy = actionPending
   snapshot.revision += 1
   noctalia.state.set(STATE_KEY, snapshot)
@@ -72,6 +75,8 @@ local function setStopped(errText)
   snapshot.clipboardWatch = false
   snapshot.clipboardWatchEnabled = false
   snapshot.cookies = 0
+  snapshot.tradeHealthStatus = "missing"
+  snapshot.clientLogActive = false
   snapshot.error = errText or ""
   snapshot.updatedAt = nowSec()
 end
@@ -86,6 +91,8 @@ local function applyStatus(data)
 
   local detected = st.gameDetected == true
   local focused = st.gameFocused == true
+  local th = type(data.tradeHealth) == "table" and data.tradeHealth or {}
+
   snapshot.running = true
   snapshot.gameDetected = detected
   snapshot.gameFocused = focused
@@ -95,53 +102,71 @@ local function applyStatus(data)
   snapshot.clipboardWatch = data.clipboardWatch == true
   snapshot.clipboardWatchEnabled = data.clipboardWatchEnabled == true
   snapshot.cookies = tonumber(data.cookies) or 0
+  snapshot.tradeHealthStatus = type(th.status) == "string" and th.status or "missing"
+  snapshot.clientLogActive = data.clientLogActive == true
   snapshot.status = (detected or focused) and "active" or "running"
   snapshot.error = ""
   snapshot.updatedAt = nowSec()
 end
 
-local function pollStatus()
-  local now = nowSec()
-  if pollPending and pollStartedAt > 0 and (now - pollStartedAt) >= STUCK_SEC then
-    pollPending = false
-    pollStartedAt = 0
+local function stopStream()
+  if streamHandle then
+    streamHandle.stop()
+    streamHandle = nil
   end
-  if pollPending then
+end
+
+local function handleSseLine(line)
+  if type(line) ~= "string" then
     return
   end
-
-  pollPending = true
-  pollStartedAt = now
-  publish()
-
-  local started = noctalia.runAsync("niri-exiled ctl status", function(res)
-    pollPending = false
-    pollStartedAt = 0
-
-    if not res or res.exitCode ~= 0 or res.timedOut then
-      setStopped("")
-      publish()
-      return
-    end
-
-    local ok, data = pcall(noctalia.json.decode, res.stdout or "")
-    if ok and type(data) == "table" then
-      applyStatus(data)
-    else
-      setStopped("")
-    end
-    publish()
-  end, STATUS_TIMEOUT_MS)
-
-  if not started then
-    pollPending = false
-    pollStartedAt = 0
-    setStopped("")
+  if string.sub(line, 1, 5) ~= "data:" then
+    return
+  end
+  local payload = trim(string.sub(line, 6))
+  if payload == "" then
+    return
+  end
+  local ok, data = pcall(noctalia.json.decode, payload)
+  if ok and type(data) == "table" then
+    applyStatus(data)
     publish()
   end
 end
 
-local function runAction(cmdLine, refreshAfter, timeoutMs)
+local function startStream()
+  if streamHandle then
+    return true
+  end
+  local handle
+  handle = noctalia.httpStream({
+    url = STREAM_URL,
+    headers = {
+      "Accept: text/event-stream",
+    },
+  }, handleSseLine, function(_result)
+    if streamHandle ~= handle then
+      return
+    end
+    streamHandle = nil
+    setStopped("")
+    publish()
+  end)
+  if handle then
+    streamHandle = handle
+    return true
+  end
+  setStopped("")
+  publish()
+  return false
+end
+
+local function reconnectStream()
+  stopStream()
+  startStream()
+end
+
+local function runAction(cmdLine, reconnectAfter, timeoutMs)
   local now = nowSec()
   if actionPending and actionStartedAt > 0 and (now - actionStartedAt) >= STUCK_SEC then
     actionPending = false
@@ -173,8 +198,8 @@ local function runAction(cmdLine, refreshAfter, timeoutMs)
     end
 
     publish()
-    if refreshAfter then
-      pollStatus()
+    if reconnectAfter then
+      reconnectStream()
     end
   end, timeoutMs or ACTION_TIMEOUT_MS)
 
@@ -188,17 +213,21 @@ end
 
 local function dispatchAction(action)
   if action == "refresh" or action == "panel_opened" then
-    pollStatus()
+    if not streamHandle then
+      startStream()
+    end
   elseif action == "start" then
     runAction("niri-exiled start && sleep 0.35", true, ACTION_TIMEOUT_MS)
   elseif action == "stop" then
-    runAction("niri-exiled stop", true, ACTION_TIMEOUT_MS)
+    stopStream()
+    runAction("niri-exiled stop", false, ACTION_TIMEOUT_MS)
   elseif action == "restart" then
+    stopStream()
     runAction("niri-exiled restart && sleep 0.35", true, ACTION_TIMEOUT_MS)
   elseif action == "open-settings" then
     runAction("niri-exiled ctl open-settings", false, STATUS_TIMEOUT_MS)
-  elseif action == "open-browser" then
-    runAction("niri-exiled ctl open-browser", false, STATUS_TIMEOUT_MS)
+  elseif action == "open-browser" or action == "refresh-trade-login" then
+    runAction("niri-exiled ctl open-browser https://www.pathofexile.com/trade2", false, STATUS_TIMEOUT_MS)
   elseif action == "toggle-overlay" then
     runAction("niri-exiled ctl toggle-overlay", false, STATUS_TIMEOUT_MS)
   end
@@ -212,16 +241,20 @@ local function handleCommand(cmd)
 end
 
 noctalia.state.watch(COMMAND_KEY, handleCommand)
-noctalia.setUpdateInterval(refreshIntervalMs())
-pollStatus()
+noctalia.setUpdateInterval(reconnectIntervalMs())
+startStream()
 
 function update()
-  pollStatus()
+  if not streamHandle then
+    startStream()
+  end
 end
 
 function onConfigChanged()
-  noctalia.setUpdateInterval(refreshIntervalMs())
-  pollStatus()
+  noctalia.setUpdateInterval(reconnectIntervalMs())
+  if not streamHandle then
+    startStream()
+  end
 end
 
 function onIpc(event, _payload)
