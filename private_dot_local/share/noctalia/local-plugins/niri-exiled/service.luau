@@ -25,6 +25,7 @@ local snapshot = {
   clientLogActive = false,
   currencyRates = nil,
   latestWhisper = nil,
+  sessionSummary = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -81,6 +82,7 @@ local function setStopped(errText)
   snapshot.clientLogActive = false
   snapshot.currencyRates = nil
   snapshot.latestWhisper = nil
+  snapshot.sessionSummary = nil
   snapshot.error = errText or ""
   snapshot.updatedAt = nowSec()
 end
@@ -135,6 +137,17 @@ local function applyStatus(data)
         isTrade = pick.isTrade == true,
       }
     end
+  end
+  if type(data.sessionSummary) == "table" then
+    snapshot.sessionSummary = {
+      currentZone = type(data.sessionSummary.currentZone) == "string" and data.sessionSummary.currentZone or "",
+      currentZoneKind = type(data.sessionSummary.currentZoneKind) == "string" and data.sessionSummary.currentZoneKind or "",
+      mapsCompleted = tonumber(data.sessionSummary.mapsCompleted) or 0,
+      averageClearSec = tonumber(data.sessionSummary.averageClearSec),
+      mappingRatio = tonumber(data.sessionSummary.mappingRatio) or 0,
+    }
+  else
+    snapshot.sessionSummary = nil
   end
   snapshot.status = (detected or focused) and "active" or "running"
   snapshot.error = ""

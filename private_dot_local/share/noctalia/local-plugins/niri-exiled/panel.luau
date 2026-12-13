@@ -25,6 +25,7 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   clientLogActive = false,
   currencyRates = nil,
   latestWhisper = nil,
+  sessionSummary = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -373,11 +374,55 @@ local function actionsSection()
   })
 end
 
+local function fmtDuration(sec)
+  if type(sec) ~= "number" or sec < 0 then
+    return "—"
+  end
+  local s = math.floor(sec)
+  local m = math.floor(s / 60)
+  local rem = s % 60
+  return string.format("%d:%02d", m, rem)
+end
+
+local function sessionSection()
+  local s = snapshot.sessionSummary
+  if not snapshot.running or type(s) ~= "table" then
+    return nil
+  end
+  if (s.mapsCompleted or 0) == 0 and (s.currentZone or "") == "" then
+    return nil
+  end
+  local pct = math.floor((tonumber(s.mappingRatio) or 0) * 100 + 0.5)
+  local avg = fmtDuration(s.averageClearSec)
+  return ui.row({
+    align = "center",
+    gap = 6,
+    padding = 7,
+    fill = "surface_container/0.55",
+    radius = 8,
+  }, {
+    ui.column({ flexGrow = 1, gap = 1 }, {
+      ui.label({ text = tr("panel.session_title"), fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
+      ui.label({
+        text = `{s.mapsCompleted or 0} maps · avg {avg} · {pct}% map`,
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "tertiary",
+        maxLines = 1,
+      }),
+    }),
+  })
+end
+
 render = function()
   local children = { header() }
   local currency = currencySection()
   if currency then
     table.insert(children, currency)
+  end
+  local sess = sessionSection()
+  if sess then
+    table.insert(children, sess)
   end
   table.insert(children, statusGrid())
   local whisper = whisperSection()
