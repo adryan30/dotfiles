@@ -23,6 +23,8 @@ local snapshot = {
   cookies = 0,
   tradeHealthStatus = "missing", -- "ok" | "expiring" | "missing"
   clientLogActive = false,
+  currencyRates = nil,
+  latestWhisper = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -77,6 +79,8 @@ local function setStopped(errText)
   snapshot.cookies = 0
   snapshot.tradeHealthStatus = "missing"
   snapshot.clientLogActive = false
+  snapshot.currencyRates = nil
+  snapshot.latestWhisper = nil
   snapshot.error = errText or ""
   snapshot.updatedAt = nowSec()
 end
@@ -104,6 +108,34 @@ local function applyStatus(data)
   snapshot.cookies = tonumber(data.cookies) or 0
   snapshot.tradeHealthStatus = type(th.status) == "string" and th.status or "missing"
   snapshot.clientLogActive = data.clientLogActive == true
+  if type(data.currencyRates) == "table" then
+    snapshot.currencyRates = {
+      league = type(data.currencyRates.league) == "string" and data.currencyRates.league or "",
+      divineInExalted = tonumber(data.currencyRates.divineInExalted),
+      divineInChaos = tonumber(data.currencyRates.divineInChaos),
+      chaosInExalted = tonumber(data.currencyRates.chaosInExalted),
+    }
+  else
+    snapshot.currencyRates = nil
+  end
+  snapshot.latestWhisper = nil
+  if type(data.recentWhispers) == "table" and #data.recentWhispers > 0 then
+    local pick = nil
+    for _, w in ipairs(data.recentWhispers) do
+      if type(w) == "table" and w.isTrade == true then
+        pick = w
+        break
+      end
+    end
+    pick = pick or data.recentWhispers[1]
+    if type(pick) == "table" and type(pick.from) == "string" then
+      snapshot.latestWhisper = {
+        from = pick.from,
+        message = type(pick.message) == "string" and pick.message or "",
+        isTrade = pick.isTrade == true,
+      }
+    end
+  end
   snapshot.status = (detected or focused) and "active" or "running"
   snapshot.error = ""
   snapshot.updatedAt = nowSec()
@@ -230,6 +262,14 @@ local function dispatchAction(action)
     runAction("niri-exiled ctl open-browser https://www.pathofexile.com/trade2", false, STATUS_TIMEOUT_MS)
   elseif action == "toggle-overlay" then
     runAction("niri-exiled ctl toggle-overlay", false, STATUS_TIMEOUT_MS)
+  elseif action == "refresh-rates" then
+    runAction("niri-exiled ctl refresh-rates", false, ACTION_TIMEOUT_MS)
+  elseif action == "whisper-invite" then
+    runAction("niri-exiled ctl whisper-reply invite", false, STATUS_TIMEOUT_MS)
+  elseif action == "whisper-trade" then
+    runAction("niri-exiled ctl whisper-reply trade", false, STATUS_TIMEOUT_MS)
+  elseif action == "whisper-ty" then
+    runAction("niri-exiled ctl whisper-reply ty", false, STATUS_TIMEOUT_MS)
   end
 end
 

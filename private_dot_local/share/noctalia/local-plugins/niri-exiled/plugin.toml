@@ -38,8 +38,8 @@ entry = "service.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 360
-height = 420
+width = 380
+height = 540
 placement = "attached"
 position = "auto"
 open_near_click = true

@@ -19,6 +19,8 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   cookies = 0,
   tradeHealthStatus = "missing",
   clientLogActive = false,
+  currencyRates = nil,
+  latestWhisper = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -334,18 +336,133 @@ local function actionsSection()
   })
 end
 
+local function fmtRate(v)
+  if type(v) ~= "number" then
+    return tr("values.none")
+  end
+  if v >= 10 then
+    return string.format("%.1f", v)
+  end
+  return string.format("%.2f", v)
+end
+
+local function currencyTickerSection()
+  if not snapshot.running then
+    return nil
+  end
+  local r = snapshot.currencyRates
+  local divEx = (type(r) == "table" and r.divineInExalted ~= nil) and `{fmtRate(r.divineInExalted)} Ex` or tr("values.none")
+  local divC = (type(r) == "table" and r.divineInChaos ~= nil) and `{fmtRate(r.divineInChaos)} C` or tr("values.none")
+  local cEx = (type(r) == "table" and r.chaosInExalted ~= nil) and `{fmtRate(r.chaosInExalted)} Ex` or tr("values.none")
+
+  return ui.column({
+    gap = 6,
+    padding = 8,
+    fill = "surface_container/0.55",
+    radius = 8,
+    align = "stretch",
+  }, {
+    ui.row({ align = "center", gap = 6 }, {
+      ui.label({
+        text = tr("panel.currency_title"),
+        fontSize = 11,
+        fontWeight = "bold",
+        color = "on_surface_variant",
+        flexGrow = 1,
+      }),
+      ui.button({
+        glyph = "refresh",
+        variant = "ghost",
+        controlSize = "sm",
+        enabled = not (snapshot.actionBusy == true),
+        onClick = function() send("refresh-rates") end,
+      }),
+    }),
+    ui.row({ gap = 6 }, {
+      infoCard(tr("panel.div_to_ex"), divEx, "primary"),
+      infoCard(tr("panel.div_to_chaos"), divC, "tertiary"),
+      infoCard(tr("panel.chaos_to_ex"), cEx, "on_surface"),
+    }),
+  })
+end
+
+local function whisperSection()
+  local w = snapshot.latestWhisper
+  if not snapshot.running or type(w) ~= "table" or type(w.from) ~= "string" or w.from == "" then
+    return nil
+  end
+  local busy = snapshot.actionBusy == true
+  return ui.column({
+    gap = 6,
+    padding = 8,
+    fill = "surface_container/0.55",
+    radius = 8,
+    align = "stretch",
+  }, {
+    ui.label({
+      text = tr("panel.whisper_from", { from = w.from }),
+      fontSize = 11,
+      fontWeight = "bold",
+      color = w.isTrade and "primary" or "on_surface_variant",
+      maxLines = 1,
+    }),
+    ui.label({
+      text = w.message,
+      fontSize = 11,
+      color = "on_surface",
+      maxLines = 2,
+    }),
+    ui.row({ gap = 6 }, {
+      ui.button({
+        text = tr("actions.whisper_invite"),
+        variant = "primary",
+        controlSize = "sm",
+        flexGrow = 1,
+        enabled = not busy,
+        onClick = function() send("whisper-invite") end,
+      }),
+      ui.button({
+        text = tr("actions.whisper_trade"),
+        variant = "outline",
+        controlSize = "sm",
+        flexGrow = 1,
+        enabled = not busy,
+        onClick = function() send("whisper-trade") end,
+      }),
+      ui.button({
+        text = tr("actions.whisper_ty"),
+        variant = "outline",
+        controlSize = "sm",
+        flexGrow = 1,
+        enabled = not busy,
+        onClick = function() send("whisper-ty") end,
+      }),
+    }),
+  })
+end
+
 render = function()
-  panel.render(ui.column({ flexGrow = 1, gap = 8, align = "stretch" }, {
+  local children = {
     header(),
     statusBanner(),
     metricsGrid(),
-    actionsSection(),
-    ui.label({
-      text = tr("panel.updated", { time = fmtTime(snapshot.updatedAt) }),
-      fontSize = 11,
-      color = "on_surface_variant",
-    }),
+  }
+  local ticker = currencyTickerSection()
+  if ticker then
+    table.insert(children, ticker)
+  end
+  local whisper = whisperSection()
+  if whisper then
+    table.insert(children, whisper)
+  end
+  table.insert(children, actionsSection())
+  table.insert(children, ui.label({
+    text = tr("panel.updated", { time = fmtTime(snapshot.updatedAt) }),
+    fontSize = 11,
+    color = "on_surface_variant",
   }))
+
+  panel.render(ui.column({ flexGrow = 1, gap = 8, align = "stretch" }, children))
 end
 
 noctalia.state.watch(STATE_KEY, function(value)

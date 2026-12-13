@@ -50,6 +50,11 @@
     "clipboard_watch": "ClipboardWatch",
     "whisper_alerts": "Whisper Alerts",
     "overlay_host": "Overlay Host",
+    "currency_title": "Currency Rates (poe.ninja)",
+    "div_to_ex": "1 Divine",
+    "div_to_chaos": "1 Divine",
+    "chaos_to_ex": "1 Chaos",
+    "whisper_from": "Latest Whisper · {from}",
     "actions_title": "Controls",
     "updated": "Updated: {time}",
     "never": "never"
@@ -63,7 +68,10 @@
     "open_settings": "Settings",
     "open_browser": "Trade2 Browser",
     "refresh_trade_login": "Refresh Trade2 Login",
-    "toggle_overlay": "Toggle Overlay"
+    "toggle_overlay": "Toggle Overlay",
+    "whisper_invite": "Invite",
+    "whisper_trade": "Trade",
+    "whisper_ty": "Ty"
   },
   "errors": {
     "command_timeout": "Command timed out",
