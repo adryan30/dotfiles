@@ -1,9 +1,12 @@
 --!nonstrict
--- niri-exiled bar widget: shows service state, PoE2 focus/detection, and optional league badge.
+-- niri-exiled bar widget: shows Divine Orb icon, service/PoE2 focus state,
+-- and compact Divine->Exalted rate (or league badge) at a glance.
 
 local PANEL_ID = "potato/niri-exiled:panel"
 local STATE_KEY = "niri_exiled_snapshot"
 local COMMAND_KEY = "niri_exiled_command"
+local ASSETS_DIR = noctalia.expandPath("~/.local/share/noctalia/local-plugins/niri-exiled/assets")
+local DIVINE_ICON = ASSETS_DIR .. "/divine.png"
 
 local snapshot = noctalia.state.get(STATE_KEY) or {
   status = "loading",
@@ -16,6 +19,7 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   clipboardWatch = false,
   clipboardWatchEnabled = false,
   cookies = 0,
+  currencyRates = nil,
 }
 
 local requestId = 0
@@ -104,16 +108,31 @@ local function render()
   end
 
   if running and showLeague then
-    text = shortLeague(snapshot.league)
+    local r = snapshot.currencyRates
+    if type(r) == "table" and type(r.divineInExalted) == "number" then
+      text = string.format("%.0f Ex", r.divineInExalted)
+    else
+      text = shortLeague(snapshot.league)
+    end
   end
 
-  local children = {
-    ui.glyph({
+  local iconWidget
+  if noctalia.fileExists(DIVINE_ICON) then
+    iconWidget = ui.image({
+      path = DIVINE_ICON,
+      width = 18,
+      height = 18,
+      fit = "contain",
+    })
+  else
+    iconWidget = ui.glyph({
       name = "diamond",
       size = 16,
       color = iconColor,
-    }),
-  }
+    })
+  end
+
+  local children = { iconWidget }
 
   if text ~= "" then
     table.insert(children, ui.label({
