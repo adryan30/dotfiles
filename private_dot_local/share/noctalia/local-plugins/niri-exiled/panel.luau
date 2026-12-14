@@ -24,8 +24,10 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   tradeHealthStatus = "missing",
   clientLogActive = false,
   currencyRates = nil,
+  divineChange7d = nil,
   latestWhisper = nil,
   sessionSummary = nil,
+  liveSniperSummary = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -131,21 +133,56 @@ local function header()
   })
 end
 
-local function rateRow(leftIcon, leftLabel, valueStr, rightIcon, rightLabel, valueColor)
+local function fmtChange7d(chg)
+  if type(chg) ~= "number" or chg ~= chg then
+    return nil, nil
+  end
+  local rounded = math.floor(chg * 10 + 0.5) / 10
+  if math.abs(rounded) < 0.05 then
+    return "(7d +0.0%)", "on_surface_variant"
+  elseif rounded > 0 then
+    return string.format("(7d +%.1f%%)", rounded), "tertiary"
+  end
+  return string.format("(7d %.1f%%)", rounded), "error"
+end
+
+local function rateRow(leftIcon, leftLabel, valueStr, rightIcon, rightLabel, valueColor, badgeText, badgeColor)
+  local leftLabelProps = {
+    text = `1 {leftLabel}`,
+    fontSize = 12,
+    color = "on_surface_variant",
+    maxLines = 1,
+  }
+  if not badgeText then
+    leftLabelProps.flexGrow = 1
+  end
+
+  local rowChildren = {
+    orbIcon(leftIcon, 20),
+    ui.label(leftLabelProps),
+  }
+  if badgeText then
+    table.insert(rowChildren, ui.label({
+      text = badgeText,
+      fontSize = 10,
+      fontWeight = "bold",
+      color = badgeColor or "on_surface_variant",
+      flexGrow = 1,
+      maxLines = 1,
+    }))
+  end
+  table.insert(rowChildren, ui.label({ text = "=", fontSize = 12, color = "on_surface_variant" }))
+  table.insert(rowChildren, ui.label({ text = valueStr, fontSize = 13, fontWeight = "bold", color = valueColor }))
+  table.insert(rowChildren, orbIcon(rightIcon, 20))
+  table.insert(rowChildren, ui.label({ text = rightLabel, fontSize = 12, color = "on_surface_variant", width = 46, maxLines = 1 }))
+
   return ui.row({
     align = "center",
     gap = 8,
     padding = 7,
     fill = "surface_container/0.55",
     radius = 8,
-  }, {
-    orbIcon(leftIcon, 20),
-    ui.label({ text = `1 {leftLabel}`, fontSize = 12, color = "on_surface_variant", flexGrow = 1, maxLines = 1 }),
-    ui.label({ text = "=", fontSize = 12, color = "on_surface_variant" }),
-    ui.label({ text = valueStr, fontSize = 13, fontWeight = "bold", color = valueColor }),
-    orbIcon(rightIcon, 20),
-    ui.label({ text = rightLabel, fontSize = 12, color = "on_surface_variant", width = 46, maxLines = 1 }),
-  })
+  }, rowChildren)
 end
 
 local function currencySection()
@@ -156,6 +193,7 @@ local function currencySection()
   local divEx = (type(r) == "table") and fmtRate(r.divineInExalted) or "—"
   local divC = (type(r) == "table") and fmtRate(r.divineInChaos) or "—"
   local cEx = (type(r) == "table") and fmtRate(r.chaosInExalted) or "—"
+  local divChangeText, divChangeColor = fmtChange7d(snapshot.divineChange7d)
 
   return ui.column({ gap = 5, align = "stretch" }, {
     ui.row({ align = "center", gap = 6 }, {
@@ -174,7 +212,7 @@ local function currencySection()
         onClick = function() send("refresh-rates") end,
       }),
     }),
-    rateRow(DIVINE_ICON, "Divine", divEx, EXALTED_ICON, "Exalted", "primary"),
+    rateRow(DIVINE_ICON, "Divine", divEx, EXALTED_ICON, "Exalted", "primary", divChangeText, divChangeColor),
     rateRow(DIVINE_ICON, "Divine", divC, CHAOS_ICON, "Chaos", "tertiary"),
     rateRow(CHAOS_ICON, "Chaos", cEx, EXALTED_ICON, "Exalted", "on_surface"),
   })
@@ -414,6 +452,80 @@ local function sessionSection()
   })
 end
 
+local function sniperSection()
+  local s = snapshot.liveSniperSummary
+  if not snapshot.running or type(s) ~= "table" then
+    return nil
+  end
+  local active = math.floor(tonumber(s.activeSubscriptions) or 0)
+  local hits = math.floor(tonumber(s.hitsCount) or 0)
+  if active <= 0 and hits <= 0 then
+    return nil
+  end
+
+  local searchWord = active == 1 and "search" or "searches"
+  local hitWord = hits == 1 and "hit" or "hits"
+  local summaryText = `{active} active {searchWord} · {hits} {hitWord}`
+
+  local colChildren = {
+    ui.row({ align = "center", gap = 6 }, {
+      ui.label({
+        text = tr("panel.sniper_title"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 1,
+      }),
+      ui.label({
+        text = summaryText,
+        fontSize = 10,
+        fontWeight = "bold",
+        color = "tertiary",
+        maxLines = 1,
+      }),
+    }),
+  }
+
+  local hit = type(s.latestHit) == "table" and s.latestHit or nil
+  if hit then
+    local searchName = type(hit.searchName) == "string" and hit.searchName or ""
+    local itemName = type(hit.itemName) == "string" and hit.itemName or ""
+    local priceLabel = type(hit.priceLabel) == "string" and hit.priceLabel or ""
+
+    local leftParts = {}
+    if searchName ~= "" then
+      table.insert(leftParts, searchName)
+    end
+    if itemName ~= "" then
+      table.insert(leftParts, itemName)
+    end
+    local hitText = table.concat(leftParts, " · ")
+    if priceLabel ~= "" then
+      hitText = hitText ~= "" and `{hitText} — {priceLabel}` or priceLabel
+    end
+
+    if hitText ~= "" then
+      table.insert(colChildren, ui.label({
+        text = hitText,
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "primary",
+        maxLines = 1,
+      }))
+    end
+  end
+
+  return ui.row({
+    align = "center",
+    gap = 6,
+    padding = 7,
+    fill = "surface_container/0.55",
+    radius = 8,
+  }, {
+    ui.column({ flexGrow = 1, gap = 2 }, colChildren),
+  })
+end
+
 render = function()
   local children = { header() }
   local currency = currencySection()
@@ -423,6 +535,10 @@ render = function()
   local sess = sessionSection()
   if sess then
     table.insert(children, sess)
+  end
+  local sniper = sniperSection()
+  if sniper then
+    table.insert(children, sniper)
   end
   table.insert(children, statusGrid())
   local whisper = whisperSection()

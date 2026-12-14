@@ -24,8 +24,10 @@ local snapshot = {
   tradeHealthStatus = "missing", -- "ok" | "expiring" | "missing"
   clientLogActive = false,
   currencyRates = nil,
+  divineChange7d = nil,
   latestWhisper = nil,
   sessionSummary = nil,
+  liveSniperSummary = nil,
   busy = false,
   actionBusy = false,
   error = "",
@@ -81,8 +83,10 @@ local function setStopped(errText)
   snapshot.tradeHealthStatus = "missing"
   snapshot.clientLogActive = false
   snapshot.currencyRates = nil
+  snapshot.divineChange7d = nil
   snapshot.latestWhisper = nil
   snapshot.sessionSummary = nil
+  snapshot.liveSniperSummary = nil
   snapshot.error = errText or ""
   snapshot.updatedAt = nowSec()
 end
@@ -120,6 +124,8 @@ local function applyStatus(data)
   else
     snapshot.currencyRates = nil
   end
+  local chg = tonumber(data.divineChange7d)
+  snapshot.divineChange7d = (type(chg) == "number" and chg == chg) and chg or nil
   snapshot.latestWhisper = nil
   if type(data.recentWhispers) == "table" and #data.recentWhispers > 0 then
     local pick = nil
@@ -148,6 +154,30 @@ local function applyStatus(data)
     }
   else
     snapshot.sessionSummary = nil
+  end
+  if type(data.liveSniperSummary) == "table" then
+    local lss = data.liveSniperSummary
+    local latestHit = nil
+    if type(lss.latestHit) == "table" then
+      local lh = lss.latestHit
+      local searchName = type(lh.searchName) == "string" and lh.searchName or ""
+      local itemName = type(lh.itemName) == "string" and lh.itemName or ""
+      local priceLabel = type(lh.priceLabel) == "string" and lh.priceLabel or ""
+      if searchName ~= "" or itemName ~= "" or priceLabel ~= "" then
+        latestHit = {
+          searchName = searchName,
+          itemName = itemName,
+          priceLabel = priceLabel,
+        }
+      end
+    end
+    snapshot.liveSniperSummary = {
+      activeSubscriptions = tonumber(lss.activeSubscriptions) or 0,
+      hitsCount = tonumber(lss.hitsCount) or 0,
+      latestHit = latestHit,
+    }
+  else
+    snapshot.liveSniperSummary = nil
   end
   snapshot.status = (detected or focused) and "active" or "running"
   snapshot.error = ""

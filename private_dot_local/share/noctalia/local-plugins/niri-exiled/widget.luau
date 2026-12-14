@@ -20,6 +20,8 @@ local snapshot = noctalia.state.get(STATE_KEY) or {
   clipboardWatchEnabled = false,
   cookies = 0,
   currencyRates = nil,
+  divineChange7d = nil,
+  liveSniperSummary = nil,
 }
 
 local requestId = 0
@@ -111,6 +113,10 @@ local function render()
     local r = snapshot.currencyRates
     if type(r) == "table" and type(r.divineInExalted) == "number" then
       text = string.format("%.0f Ex", r.divineInExalted)
+      local chg = snapshot.divineChange7d
+      if type(chg) == "number" and math.abs(chg) >= 1 then
+        text = text .. (chg >= 1 and " ↑" or " ↓")
+      end
     else
       text = shortLeague(snapshot.league)
     end
@@ -142,6 +148,16 @@ local function render()
     }))
   end
 
+  local sniper = running and type(snapshot.liveSniperSummary) == "table" and snapshot.liveSniperSummary or nil
+  local sniperHits = sniper and math.floor(tonumber(sniper.hitsCount) or 0) or 0
+  if sniperHits > 0 then
+    table.insert(children, ui.label({
+      text = `⚡{sniperHits}`,
+      fontWeight = "bold",
+      color = "primary",
+    }))
+  end
+
   if showDot then
     table.insert(children, ui.box({
       width = 7,
@@ -158,14 +174,33 @@ local function render()
   local injectorVal = (running and snapshot.keyInjector ~= "") and snapshot.keyInjector or noctalia.tr("values.none")
   local rightClickHint = running and noctalia.tr("widget.right_click_settings") or noctalia.tr("widget.right_click_start")
 
-  barWidget.setTooltip(noctalia.tr("widget.tooltip", {
+  local tip = noctalia.tr("widget.tooltip", {
     status = statusLabel(),
     game = gameLabel(),
     league = leagueVal,
     injector = injectorVal,
     clipboard = clipboardLabel(),
     right_click = rightClickHint,
-  }))
+  })
+  if running and type(snapshot.divineChange7d) == "number" and snapshot.divineChange7d == snapshot.divineChange7d then
+    local chg = snapshot.divineChange7d
+    local sign = chg >= 0 and "+" or ""
+    local r = snapshot.currencyRates
+    if type(r) == "table" and type(r.divineInExalted) == "number" then
+      tip = tip .. string.format("\n1 Divine: %.0f Ex (7d %s%.1f%%)", r.divineInExalted, sign, chg)
+    else
+      tip = tip .. string.format("\nDivine 7d: %s%.1f%%", sign, chg)
+    end
+  end
+  if sniper then
+    local sniperSubs = math.floor(tonumber(sniper.activeSubscriptions) or 0)
+    if sniperSubs > 0 or sniperHits > 0 then
+      local hitWord = sniperHits == 1 and "hit" or "hits"
+      tip = tip .. string.format("\nLive Sniper: %d active · %d %s", sniperSubs, sniperHits, hitWord)
+    end
+  end
+
+  barWidget.setTooltip(tip)
 end
 
 noctalia.state.watch(STATE_KEY, function(value)

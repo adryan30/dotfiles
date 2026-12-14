@@ -45,6 +45,7 @@
     "whisper_alerts": "Whisper Alerts",
     "currency_title": "Exchange Rates · poe.ninja",
     "session_title": "Mapping Session",
+    "sniper_title": "Live Trade2 Sniper",
     "whisper_from": "Latest Whisper · {from}"
   },
   "actions": {
