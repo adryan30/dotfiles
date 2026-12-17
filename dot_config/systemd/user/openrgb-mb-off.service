@@ -1,0 +1,10 @@
+[Unit]
+Description=Turn off motherboard RGB LEDs via OpenRGB
+ConditionPathExists=/usr/bin/openrgb
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/openrgb --noautoconnect -d "B650M AORUS ELITE AX" -m Static -c 000000 -b 0
+
+[Install]
+WantedBy=default.target

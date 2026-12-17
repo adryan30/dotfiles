@@ -44,4 +44,5 @@
 .local/share/applications/chiaking.desktop
 .config/systemd/user/aur-overlay-sync.service
 .config/systemd/user/aur-overlay-sync.timer
+.config/systemd/user/openrgb-mb-off.service
 {{- end }}
