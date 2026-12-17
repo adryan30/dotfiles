@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# Outputs (priority): Edifier BT → Edifier USB cable → GPU output for the
+# Outputs (priority): Buds 3 Pro BT (temporary primary until replacement
+# headset arrives) → Edifier BT → Edifier USB cable → GPU output for the
 # active context (TV over HDMI while gamescope-session.target is active,
 # monitor over DP otherwise — see gamescope_context_active). That target is
 # CachyOS's SteamOS-style Big Picture session. The companion
 # pw-audio-autoswitch-gamescope-hook.service nudges this script when the
 # target starts and stops.
 # Input: Voice Chat → Mic FX Source → Fifine USB mic.
-# Never uses Edifier headset mics (BT HFP or USB).
+# Never uses BT headset/earbud mics (HFP) or Edifier USB mic.
 set -euo pipefail
 
-BT_MAC="64_68_76_5A_F8_F5"
-BT_ADDR="64:68:76:5A:F8:F5"
-BT_SINK="bluez_output.${BT_MAC}.1"
+# Bluetooth audio outputs in priority order.
+# NOTE (temporary): Buds 3 Pro is top priority while Edifier W820NB Plus has
+# issues; swap when the replacement headset arrives.
+BT_ADDRS=(
+  "3C:31:8A:BD:58:DA" # Buds 3 Pro (temporary primary)
+  "64:68:76:5A:F8:F5" # Edifier W820NB Plus
+)
 CABLE_SINK_RE='^alsa_output\.usb-EDFIER_EDIFIER_W820NB'
 # The GPU's HDMI/DP audio codec only instantiates one port's sink at a time —
 # switching between monitor and TV means switching its ALSA card profile,
@@ -69,22 +74,30 @@ for obj in json.load(sys.stdin):
 # vanishes while the device stays connected) and everything routed to it
 # plays silence. Detect that and bounce the Bluetooth connection to rebuild
 # the transport; cooldown prevents a reconnect loop if recovery keeps failing.
-last_bt_recovery=0
+bt_sink_for_addr() {
+  printf 'bluez_output.%s.1\n' "${1//:/_}"
+}
+
+declare -A last_bt_recovery=()
 ensure_bt_transport_alive() {
-  local line now
-  line="$(find_bt_sink_state "$BT_SINK" || true)"
-  if [[ -z "$line" ]]; then
-    bluetoothctl info "$BT_ADDR" 2>/dev/null | grep -q 'Connected: yes' || return 0
-  elif [[ "$line" != *" error" ]]; then
-    return 0
-  fi
-  now="$(date +%s)"
-  (( now - last_bt_recovery < 30 )) && return 0
-  last_bt_recovery="$now"
-  log "BT transport dead (node ${line:-absent, device connected}) — reconnecting headset"
-  bluetoothctl disconnect "$BT_ADDR" >/dev/null 2>&1 || true
-  sleep 1
-  bluetoothctl connect "$BT_ADDR" >/dev/null 2>&1 || true
+  local addr sink line now prev
+  for addr in "${BT_ADDRS[@]}"; do
+    sink="$(bt_sink_for_addr "$addr")"
+    line="$(find_bt_sink_state "$sink" || true)"
+    if [[ -z "$line" ]]; then
+      bluetoothctl info "$addr" 2>/dev/null | grep -q 'Connected: yes' || continue
+    elif [[ "$line" != *" error" ]]; then
+      continue
+    fi
+    now="$(date +%s)"
+    prev="${last_bt_recovery[$addr]:-0}"
+    (( now - prev < 30 )) && continue
+    last_bt_recovery[$addr]="$now"
+    log "BT transport dead for ${addr} (node ${line:-absent, device connected}) — reconnecting"
+    bluetoothctl disconnect "$addr" >/dev/null 2>&1 || true
+    sleep 1
+    bluetoothctl connect "$addr" >/dev/null 2>&1 || true
+  done
 }
 
 find_name_re() {
@@ -164,11 +177,14 @@ ensure_gpu_profile() {
 }
 
 find_preferred_sink() {
-  local gpu_sink="$1" name
-  if [[ -n "$(find_id_by_name "$BT_SINK" || true)" ]]; then
-    printf '%s\n' "$BT_SINK"
-    return 0
-  fi
+  local gpu_sink="$1" addr sink name
+  for addr in "${BT_ADDRS[@]}"; do
+    sink="$(bt_sink_for_addr "$addr")"
+    if [[ -n "$(find_id_by_name "$sink" || true)" ]]; then
+      printf '%s\n' "$sink"
+      return 0
+    fi
+  done
   name="$(find_name_re "$CABLE_SINK_RE" 'Audio/Sink' || true)"
   if [[ -n "$name" ]]; then
     printf '%s\n' "$name"
@@ -197,16 +213,23 @@ write_preference_stack() {
   local preferred_source="$2"
   local cable_sink="${3:-}"
   local gpu_sink="$4"
+  local -a stack=()
+  local addr i
+  for addr in "${BT_ADDRS[@]}"; do
+    stack+=("$(bt_sink_for_addr "$addr")")
+  done
+  if [[ -n "$cable_sink" ]]; then
+    stack+=("$cable_sink")
+  fi
+  stack+=("$gpu_sink")
+
   mkdir -p "$(dirname "$STATE")"
   {
     echo '[default-nodes]'
-    echo "default.configured.audio.sink=${BT_SINK}"
-    if [[ -n "$cable_sink" ]]; then
-      echo "default.configured.audio.sink.0=${cable_sink}"
-      echo "default.configured.audio.sink.1=${gpu_sink}"
-    else
-      echo "default.configured.audio.sink.0=${gpu_sink}"
-    fi
+    echo "default.configured.audio.sink=${stack[0]}"
+    for (( i = 1; i < ${#stack[@]}; i++ )); do
+      echo "default.configured.audio.sink.$((i - 1))=${stack[i]}"
+    done
     echo "default.configured.audio.source=${preferred_source}"
   } >"$STATE"
 
