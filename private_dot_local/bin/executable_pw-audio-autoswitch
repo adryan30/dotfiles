@@ -16,6 +16,10 @@ BT_ADDRS=(
   "3C:31:8A:BD:58:DA" # Buds 3 Pro
 )
 USB_HEADSET_SINK_RE='^alsa_output\.usb-.*HyperX_Cloud_III_S'
+# HyperX Cloud III S Wireless USB dongle HID IDs (HP 03f0:02cc / 03f0:06be).
+# The dongle keeps its ALSA sink alive even when the headset is powered off, so
+# we query its wireless link state over hidraw and watch for power notifications.
+HYPERX_HID_IDS='03F0:000002CC|03F0:000006BE'
 # The GPU's HDMI/DP audio codec only instantiates one port's sink at a time —
 # switching between monitor and TV means switching its ALSA card profile,
 # not just picking a different already-present sink (confirmed via
@@ -174,8 +178,116 @@ ensure_gpu_profile() {
   fi
 }
 
+# Query the HyperX Cloud III S dongle over hidraw to check whether the headset
+# is actually powered on and linked over 2.4 GHz (protocol from HyperHeadset:
+# send [0x0c, 0x02, 0x03, 0x01, 0x00, 0x02, 0...]; reply byte 6 == 2 means
+# connected, 0 means off). Fails open (returns 0) if hidraw is unavailable or
+# does not answer so a HID glitch never disables audio.
+usb_headset_connected() {
+  python3 -c '
+import glob, os, re, select, sys, time
+
+pat = re.compile(sys.argv[1], re.IGNORECASE)
+devs = []
+for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+    try:
+        uevent = open(path + "/device/uevent").read()
+    except OSError:
+        continue
+    if pat.search(uevent):
+        devs.append("/dev/" + os.path.basename(path))
+
+if not devs:
+    sys.exit(0)
+
+pkt = bytes([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02]) + bytes(58)
+for dev in devs:
+    try:
+        fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
+    except OSError:
+        continue
+    try:
+        while select.select([fd], [], [], 0)[0]:
+            os.read(fd, 256)
+        os.write(fd, pkt)
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            r, _, _ = select.select([fd], [], [], max(0.0, deadline - time.monotonic()))
+            if not r:
+                break
+            data = os.read(fd, 256)
+            if len(data) >= 7 and data[0] == 0x0C and data[5] == 0x02 and data[6] != 0xFF:
+                sys.exit(0 if data[6] == 2 else 1)
+    except OSError:
+        continue
+    finally:
+        os.close(fd)
+
+sys.exit(0)
+' "$HYPERX_HID_IDS" 2>/dev/null
+}
+
+# Passive hidraw watcher: emits a line whenever the HyperX headset powers on or
+# off (unsolicited 0x0D notification with byte 4 == 12, or any 0x0C/0x02 status
+# reply). Re-discovers hidraw automatically across dongle unplug/replug.
+hyperx_hid_watch() {
+  python3 -u -c '
+import glob, os, re, select, sys, time
+
+pat = re.compile(sys.argv[1], re.IGNORECASE)
+last_state = None
+
+def find_dev():
+    for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            uevent = open(path + "/device/uevent").read()
+        except OSError:
+            continue
+        if pat.search(uevent):
+            return "/dev/" + os.path.basename(path)
+    return None
+
+while True:
+    dev = find_dev()
+    if not dev:
+        time.sleep(2)
+        continue
+    try:
+        fd = os.open(dev, os.O_RDONLY)
+    except OSError:
+        time.sleep(2)
+        continue
+    try:
+        while True:
+            r, _, _ = select.select([fd], [], [], 5.0)
+            if not r:
+                if not os.path.exists(dev):
+                    break
+                continue
+            data = os.read(fd, 256)
+            if not data:
+                break
+            state = None
+            if len(data) >= 6 and data[0] == 0x0D and data[4] == 12:
+                state = (data[5] == 1)
+            elif len(data) >= 7 and data[0] == 0x0C and data[5] == 0x02 and data[6] != 0xFF:
+                state = (data[6] == 2)
+            if state is not None and state != last_state:
+                last_state = state
+                print("hyperx-connected" if state else "hyperx-disconnected", flush=True)
+    except OSError:
+        pass
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    time.sleep(2)
+' "$HYPERX_HID_IDS" 2>/dev/null
+}
+
 find_preferred_sink() {
-  local gpu_sink="$1" addr sink name
+  local gpu_sink="$1" usb_headset_sink="${2:-}" addr sink
   for addr in "${BT_ADDRS[@]}"; do
     sink="$(bt_sink_for_addr "$addr")"
     if [[ -n "$(find_id_by_name "$sink" || true)" ]]; then
@@ -183,9 +295,8 @@ find_preferred_sink() {
       return 0
     fi
   done
-  name="$(find_name_re "$USB_HEADSET_SINK_RE" 'Audio/Sink' || true)"
-  if [[ -n "$name" ]]; then
-    printf '%s\n' "$name"
+  if [[ -n "$usb_headset_sink" ]]; then
+    printf '%s\n' "$usb_headset_sink"
     return 0
   fi
   if [[ "$gpu_sink" == "$GPU_TV_SINK" ]]; then
@@ -252,13 +363,17 @@ apply_policy() {
   # up to twice per single audio event.
   gpu_sink="$(current_gpu_sink)"
 
-  preferred_sink="$(find_preferred_sink "$gpu_sink" || true)"
+  usb_headset_sink="$(find_name_re "$USB_HEADSET_SINK_RE" 'Audio/Sink' || true)"
+  if [[ -n "$usb_headset_sink" ]] && ! usb_headset_connected; then
+    usb_headset_sink=""
+  fi
+
+  preferred_sink="$(find_preferred_sink "$gpu_sink" "$usb_headset_sink" || true)"
   if [[ -z "$preferred_sink" ]]; then
     log "no preferred sink yet"
     return 0
   fi
 
-  usb_headset_sink="$(find_name_re "$USB_HEADSET_SINK_RE" 'Audio/Sink' || true)"
   write_preference_stack "$preferred_sink" "$preferred_src" "$usb_headset_sink" "$gpu_sink"
 
   src_id="$(find_id_by_name "$preferred_src" || true)"
@@ -301,9 +416,15 @@ if ! command -v pactl >/dev/null; then
   exit 1
 fi
 
-pactl subscribe | while read -r line; do
+trap 'kill 0 2>/dev/null || true' EXIT
+
+{
+  pactl subscribe &
+  hyperx_hid_watch &
+  wait
+} | while read -r line; do
   case "$line" in
-    *sink*|*source*|*server*)
+    *sink*|*source*|*server*|hyperx-*)
       # A game's audio subsystem coming up (Proton/Wine especially) can fire
       # a burst of many sink/source events within a second or two. Without
       # this, each one ran a full apply_policy() — ~9 subprocess spawns,
