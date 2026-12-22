@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
-# Outputs (priority): Buds 3 Pro BT (temporary primary until replacement
-# headset arrives) → Edifier BT → Edifier USB cable → GPU output for the
-# active context (TV over HDMI while gamescope-session.target is active,
-# monitor over DP otherwise — see gamescope_context_active). That target is
-# CachyOS's SteamOS-style Big Picture session. The companion
+# Outputs (priority): Buds 3 Pro BT → HyperX Cloud III S (2.4 GHz USB dongle) →
+# GPU output for the active context (TV over HDMI while gamescope-session.target
+# is active, monitor over DP otherwise — see gamescope_context_active). That
+# target is CachyOS's SteamOS-style Big Picture session. The companion
 # pw-audio-autoswitch-gamescope-hook.service nudges this script when the
 # target starts and stops.
 # Input: Voice Chat → Mic FX Source → Fifine USB mic.
-# Never uses BT headset/earbud mics (HFP) or Edifier USB mic.
+# Never uses BT earbud mic (HFP) or HyperX headset mic.
 set -euo pipefail
 
-# Bluetooth audio outputs in priority order.
-# NOTE (temporary): Buds 3 Pro is top priority while Edifier W820NB Plus has
-# issues; swap when the replacement headset arrives.
+# Bluetooth audio outputs in priority order (above the always-present USB
+# dongle so connecting earbuds auto-switches and disconnecting returns to the
+# HyperX headset).
 BT_ADDRS=(
-  "3C:31:8A:BD:58:DA" # Buds 3 Pro (temporary primary)
-  "64:68:76:5A:F8:F5" # Edifier W820NB Plus
+  "3C:31:8A:BD:58:DA" # Buds 3 Pro
 )
-CABLE_SINK_RE='^alsa_output\.usb-EDFIER_EDIFIER_W820NB'
+USB_HEADSET_SINK_RE='^alsa_output\.usb-.*HyperX_Cloud_III_S'
 # The GPU's HDMI/DP audio codec only instantiates one port's sink at a time —
 # switching between monitor and TV means switching its ALSA card profile,
 # not just picking a different already-present sink (confirmed via
@@ -185,7 +183,7 @@ find_preferred_sink() {
       return 0
     fi
   done
-  name="$(find_name_re "$CABLE_SINK_RE" 'Audio/Sink' || true)"
+  name="$(find_name_re "$USB_HEADSET_SINK_RE" 'Audio/Sink' || true)"
   if [[ -n "$name" ]]; then
     printf '%s\n' "$name"
     return 0
@@ -240,7 +238,7 @@ write_preference_stack() {
 }
 
 apply_policy() {
-  local preferred_src preferred_sink cable_sink sink_id src_id active gpu_sink
+  local preferred_src preferred_sink usb_headset_sink sink_id src_id active gpu_sink
 
   ensure_bt_transport_alive
   preferred_src="$(find_preferred_source || true)"
@@ -260,8 +258,8 @@ apply_policy() {
     return 0
   fi
 
-  cable_sink="$(find_name_re "$CABLE_SINK_RE" 'Audio/Sink' || true)"
-  write_preference_stack "$preferred_sink" "$preferred_src" "$cable_sink" "$gpu_sink"
+  usb_headset_sink="$(find_name_re "$USB_HEADSET_SINK_RE" 'Audio/Sink' || true)"
+  write_preference_stack "$preferred_sink" "$preferred_src" "$usb_headset_sink" "$gpu_sink"
 
   src_id="$(find_id_by_name "$preferred_src" || true)"
   if [[ -n "$src_id" ]]; then
@@ -270,7 +268,7 @@ apply_policy() {
     if [[ "$active" != "$preferred_src" ]]; then
       log "default mic → ${preferred_src} (id ${src_id})"
       wpctl set-default "$src_id"
-      write_preference_stack "$preferred_sink" "$preferred_src" "$cable_sink" "$gpu_sink"
+      write_preference_stack "$preferred_sink" "$preferred_src" "$usb_headset_sink" "$gpu_sink"
     fi
   fi
 
@@ -281,7 +279,7 @@ apply_policy() {
     if [[ "$active" != "$preferred_sink" ]]; then
       log "default sink → ${preferred_sink} (id ${sink_id})"
       wpctl set-default "$sink_id"
-      write_preference_stack "$preferred_sink" "$preferred_src" "$cable_sink" "$gpu_sink"
+      write_preference_stack "$preferred_sink" "$preferred_src" "$usb_headset_sink" "$gpu_sink"
     fi
   fi
 }
@@ -291,7 +289,7 @@ if ! command -v pw-dump >/dev/null || ! command -v wpctl >/dev/null || ! command
   exit 1
 fi
 
-log "started (sink: BT↔USB cable↔GPU [TV while gamescope active, else monitor] · source: VoiceChat→MicFX→Fifine)"
+log "started (sink: BT (Buds 3 Pro)→USB headset (HyperX)→GPU [TV while gamescope active, else monitor] · source: VoiceChat→MicFX→Fifine)"
 apply_policy
 
 if [[ "${1:-}" == "once" ]]; then

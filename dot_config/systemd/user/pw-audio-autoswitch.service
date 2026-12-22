@@ -1,5 +1,5 @@
 [Unit]
-Description=Prefer Edifier headset (BT/USB) + Voice Chat mic
+Description=Prefer Buds 3 Pro (BT) / HyperX headset (USB) + Voice Chat mic
 After=pipewire.service wireplumber.service pipewire-pulse.service easyeffects.service
 Wants=wireplumber.service
 
