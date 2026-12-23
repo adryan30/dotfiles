@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+"""Rapoo VT7 Max (24ae:1416 / 24ae:4616) battery system tray icon (StatusNotifierItem).
+
+Passively listens to the 19-byte HID Report 0x07 on the FF00:0002 vendor
+collection (broadcast every ~6-10s while idle, faster while active) and
+publishes an org.kde.StatusNotifierItem tray icon for Noctalia / Wayland bars.
+
+Run with --once to print a single reading to stdout and exit.
+"""
+
+import glob
+import os
+import re
+import select
+import signal
+import sys
+import threading
+import time
+from datetime import datetime
+
+TARGET_HID_RE = re.compile(r"24AE:0000(1416|4616)", re.IGNORECASE)
+FONT_PATHS = (
+    "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/Adwaita/AdwaitaSans-Bold.ttf",
+)
+SLEEP_STALE_SECS = 90.0
+
+
+def find_rapoo_hidraw():
+    """Return /dev/hidrawN for the Rapoo FF00 Report 0x07 interface, or None."""
+    for path in sorted(glob.glob("/sys/class/hidraw/hidraw*")):
+        try:
+            uevent = open(path + "/device/uevent", "r", encoding="utf-8", errors="ignore").read()
+            if not TARGET_HID_RE.search(uevent):
+                continue
+            desc = open(path + "/device/report_descriptor", "rb").read()
+            if b"\x06\x00\xff" in desc and b"\x85\x07" in desc:
+                return "/dev/" + os.path.basename(path)
+        except OSError:
+            continue
+    return None
+
+
+def parse_report_07(data: bytes):
+    """Parse 19-byte Rapoo Nordic Report 0x07. Returns (pct, charging, dpi) or None."""
+    if len(data) != 19 or data[0] != 0x07:
+        return None
+    if data[7] > 2:
+        return None
+    pct = data[8]
+    if pct == 0 or pct > 100:
+        return None
+    charging = data[7] == 2
+    dpi = int.from_bytes(data[3:5], "little")
+    return pct, charging, dpi
+
+
+def run_once(timeout_secs: float = 15.0) -> int:
+    dev = find_rapoo_hidraw()
+    if not dev:
+        print("Rapoo VT7 Max hidraw device not found", file=sys.stderr)
+        return 1
+    try:
+        fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+    except OSError as exc:
+        print(f"Cannot open {dev}: {exc}", file=sys.stderr)
+        return 1
+    try:
+        end = time.monotonic() + timeout_secs
+        while time.monotonic() < end:
+            r, _, _ = select.select([fd], [], [], max(0.1, end - time.monotonic()))
+            if not r:
+                continue
+            data = os.read(fd, 512)
+            parsed = parse_report_07(data)
+            if parsed is not None:
+                pct, charging, dpi = parsed
+                state = "Charging" if charging else "Discharging"
+                print(f"Rapoo VT7 Max: {pct}% ({state}, {dpi} DPI)")
+                return 0
+    finally:
+        os.close(fd)
+    print("No battery report received (mouse may be asleep or off)", file=sys.stderr)
+    return 1
+
+
+def render_icon_argb(pct, charging: bool, asleep: bool, size: int = 32):
+    """Render a crisp 32x32 ARGB32 icon (network byte order) for StatusNotifierItem."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    if pct is None:
+        accent = (148, 163, 184, 255)  # slate gray
+        bg = (30, 41, 59, 230)
+        label = "--"
+    else:
+        if charging:
+            accent = (56, 189, 248, 255)  # sky blue
+        elif pct >= 50:
+            accent = (74, 222, 128, 255)  # green
+        elif pct >= 20:
+            accent = (251, 191, 36, 255)  # amber
+        else:
+            accent = (248, 113, 113, 255)  # red
+        if asleep:
+            accent = (accent[0], accent[1], accent[2], 150)
+        bg = (24, 24, 27, 235)
+        label = "100" if pct == 100 else str(pct)
+
+    # Rounded badge with subtle top "mouse scroll" notch and bottom charge bar
+    draw.rounded_rectangle((1, 2, size - 2, size - 2), radius=7, fill=bg, outline=accent, width=2)
+
+    # Bottom battery fill bar inside the badge
+    if pct is not None:
+        bar_x0, bar_x1 = 5, size - 6
+        bar_y0, bar_y1 = size - 7, size - 5
+        draw.rounded_rectangle((bar_x0, bar_y0, bar_x1, bar_y1), radius=1, fill=(63, 63, 70, 255))
+        fill_w = max(2, int((bar_x1 - bar_x0) * (pct / 100.0)))
+        draw.rounded_rectangle((bar_x0, bar_y0, bar_x0 + fill_w, bar_y1), radius=1, fill=accent)
+
+    font_size = 13 if len(label) >= 3 else 16
+    font = None
+    for fp in FONT_PATHS:
+        if os.path.exists(fp):
+            try:
+                font = ImageFont.truetype(fp, font_size)
+                break
+            except OSError:
+                pass
+    if font is None:
+        font = ImageFont.load_default()
+
+    bbox = draw.textbbox((0, 0), label, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    tx = (size - tw) / 2 - bbox[0]
+    ty = (size - 5 - th) / 2 - bbox[1]
+    text_color = (255, 255, 255, 255 if not asleep else 175)
+    draw.text((tx, ty), label, font=font, fill=text_color)
+
+    # StatusNotifierItem IconPixmap expects big-endian ARGB bytes
+    r, g, b, a = img.split()
+    argb = Image.merge("RGBA", (a, r, g, b)).tobytes()
+    return argb
+
+
+def run_tray() -> int:
+    import dbus
+    import dbus.mainloop.glib
+    import dbus.service
+    from gi.repository import GLib
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+
+    bus_name_str = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
+    bus_name = dbus.service.BusName(bus_name_str, bus=bus)
+
+    SNI_IFACE = "org.kde.StatusNotifierItem"
+    PROPS_IFACE = "org.freedesktop.DBus.Properties"
+
+    class RapooTrayItem(dbus.service.Object):
+        def __init__(self):
+            super().__init__(bus_name, "/StatusNotifierItem")
+            self.pct = None
+            self.charging = False
+            self.dpi = 0
+            self.last_seen = 0.0
+            self.asleep = False
+            self._icon_bytes = render_icon_argb(None, False, False)
+
+        def _tooltip(self):
+            if self.pct is None:
+                title = "Rapoo VT7 Max"
+                body = "Waiting for battery report..."
+            else:
+                state = "Charging" if self.charging else "Discharging"
+                if self.asleep:
+                    ts = datetime.fromtimestamp(self.last_seen).strftime("%H:%M")
+                    title = f"Rapoo VT7 Max: {self.pct}% (asleep)"
+                    body = f"Last seen {ts} · {self.dpi} DPI" if self.dpi else f"Last seen {ts}"
+                else:
+                    title = f"Rapoo VT7 Max: {self.pct}%"
+                    body = f"{state} · {self.dpi} DPI" if self.dpi else state
+            return dbus.Struct(
+                (dbus.String(""), dbus.Array([], signature="(iiay)"), dbus.String(title), dbus.String(body)),
+                signature="(sa(iiay)ss)",
+            )
+
+        def _pixmap(self):
+            return dbus.Array(
+                [dbus.Struct((dbus.Int32(32), dbus.Int32(32), dbus.ByteArray(self._icon_bytes)), signature="(iiay)")],
+                signature="(iiay)",
+            )
+
+        def _all_props(self):
+            return {
+                "Category": dbus.String("Hardware"),
+                "Id": dbus.String("rapoo-vt7-max-battery"),
+                "Title": dbus.String("Rapoo VT7 Max Battery"),
+                "Status": dbus.String("Active"),
+                "WindowId": dbus.Int32(0),
+                "ItemIsMenu": dbus.Boolean(False),
+                "IconName": dbus.String(""),
+                "IconPixmap": self._pixmap(),
+                "OverlayIconName": dbus.String(""),
+                "OverlayIconPixmap": dbus.Array([], signature="(iiay)"),
+                "AttentionIconName": dbus.String(""),
+                "AttentionIconPixmap": dbus.Array([], signature="(iiay)"),
+                "AttentionMovieName": dbus.String(""),
+                "ToolTip": self._tooltip(),
+            }
+
+        def update_reading(self, pct: int, charging: bool, dpi: int):
+            changed_icon = (pct != self.pct) or (charging != self.charging) or self.asleep
+            self.pct = pct
+            self.charging = charging
+            self.dpi = dpi
+            self.last_seen = time.time()
+            self.asleep = False
+            if changed_icon:
+                self._icon_bytes = render_icon_argb(pct, charging, False)
+                self.NewIcon()
+            self.NewToolTip()
+            return False
+
+        def check_stale(self):
+            if self.pct is not None and not self.asleep and (time.time() - self.last_seen) > SLEEP_STALE_SECS:
+                self.asleep = True
+                self._icon_bytes = render_icon_argb(self.pct, self.charging, True)
+                self.NewIcon()
+                self.NewToolTip()
+            return True
+
+        @dbus.service.method(PROPS_IFACE, in_signature="ss", out_signature="v")
+        def Get(self, interface_name, property_name):
+            props = self._all_props()
+            if property_name in props:
+                return props[property_name]
+            raise dbus.exceptions.DBusException(f"Unknown property {property_name}")
+
+        @dbus.service.method(PROPS_IFACE, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface_name):
+            return self._all_props()
+
+        @dbus.service.method(SNI_IFACE, in_signature="ii", out_signature="")
+        def Activate(self, x, y):
+            pass
+
+        @dbus.service.method(SNI_IFACE, in_signature="ii", out_signature="")
+        def SecondaryActivate(self, x, y):
+            pass
+
+        @dbus.service.method(SNI_IFACE, in_signature="ii", out_signature="")
+        def ContextMenu(self, x, y):
+            pass
+
+        @dbus.service.method(SNI_IFACE, in_signature="is", out_signature="")
+        def Scroll(self, delta, orientation):
+            pass
+
+        @dbus.service.signal(SNI_IFACE)
+        def NewIcon(self):
+            pass
+
+        @dbus.service.signal(SNI_IFACE)
+        def NewToolTip(self):
+            pass
+
+        @dbus.service.signal(SNI_IFACE)
+        def NewStatus(self, status):
+            pass
+
+    item = RapooTrayItem()
+
+    def register_watcher():
+        try:
+            watcher = bus.get_object("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher")
+            iface = dbus.Interface(watcher, "org.kde.StatusNotifierWatcher")
+            iface.RegisterStatusNotifierItem(bus_name_str)
+        except dbus.DBusException:
+            return True  # retry if watcher isn't ready yet
+        return False
+
+    def on_name_owner_changed(name, old_owner, new_owner):
+        if name == "org.kde.StatusNotifierWatcher" and new_owner:
+            GLib.timeout_add(300, register_watcher)
+
+    bus.add_signal_receiver(
+        on_name_owner_changed,
+        dbus_interface="org.freedesktop.DBus",
+        signal_name="NameOwnerChanged",
+    )
+
+    if register_watcher():
+        GLib.timeout_add(1500, register_watcher)
+
+    GLib.timeout_add_seconds(30, item.check_stale)
+
+    stop_event = threading.Event()
+
+    def hid_reader():
+        while not stop_event.is_set():
+            dev = find_rapoo_hidraw()
+            if not dev:
+                stop_event.wait(3.0)
+                continue
+            try:
+                fd = os.open(dev, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                stop_event.wait(3.0)
+                continue
+            try:
+                while not stop_event.is_set():
+                    r, _, _ = select.select([fd], [], [], 2.0)
+                    if not r:
+                        if not os.path.exists(dev):
+                            break
+                        continue
+                    data = os.read(fd, 512)
+                    if not data:
+                        break
+                    parsed = parse_report_07(data)
+                    if parsed is not None:
+                        pct, charging, dpi = parsed
+                        GLib.idle_add(item.update_reading, pct, charging, dpi)
+            except OSError:
+                pass
+            finally:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+            stop_event.wait(3.0)
+
+    thread = threading.Thread(target=hid_reader, daemon=True)
+    thread.start()
+
+    loop = GLib.MainLoop()
+
+    def handle_sig(*_args):
+        stop_event.set()
+        loop.quit()
+
+    signal.signal(signal.SIGINT, handle_sig)
+    signal.signal(signal.SIGTERM, handle_sig)
+    loop.run()
+    return 0
+
+
+if __name__ == "__main__":
+    if "--once" in sys.argv[1:]:
+        sys.exit(run_once())
+    sys.exit(run_tray())
