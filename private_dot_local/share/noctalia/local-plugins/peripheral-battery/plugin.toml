@@ -1,0 +1,63 @@
+# Peripheral battery monitor: Rapoo VT7 Max mouse, HyperX Cloud III S Wireless
+# headset, Bluetooth audio (e.g. Buds 3 Pro), and keyboard connection status.
+
+id = "potato/peripheral-battery"
+name = "Peripheral Battery"
+version = "1.0.0"
+plugin_api = 10
+author = "potato"
+license = "MIT"
+dependencies = ["python3"]
+tags = ["bar", "panel", "service", "hardware", "battery"]
+icon = "battery-charging"
+description = "Show live battery levels for your wireless mouse, headset, and Bluetooth peripherals in the bar."
+
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 30
+min = 10
+max = 300
+
+[[setting]]
+key = "low_threshold"
+type = "int"
+label_key = "settings.low_threshold.label"
+description_key = "settings.low_threshold.description"
+default = 20
+min = 5
+max = 50
+
+[[widget]]
+id = "battery"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_offline_headset"
+  type = "bool"
+  label_key = "settings.show_offline_headset.label"
+  description_key = "settings.show_offline_headset.description"
+  default = false
+
+  [[widget.setting]]
+  key = "show_keyboard_if_supported"
+  type = "bool"
+  label_key = "settings.show_keyboard_if_supported.label"
+  description_key = "settings.show_keyboard_if_supported.description"
+  default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = 380
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true

@@ -3,7 +3,6 @@
 
     spawn-at-startup "noctalia"
     spawn-at-startup "hyper_headset"
-    spawn-at-startup "/home/potato/.local/bin/rapoo-battery-tray"
     // Float Bitwarden/Zen extension popups after they set their real title
     spawn-at-startup "/home/potato/.local/bin/niri-dynamic-float"
     // Start T3 Code in the background on boot (routed to workspace 3 by niri-dynamic-float).

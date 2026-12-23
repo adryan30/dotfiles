@@ -1,0 +1,38 @@
+{
+  "title": "Peripheral Battery",
+  "settings": {
+    "refresh_interval": {
+      "label": "Refresh interval (s)",
+      "description": "Seconds between background battery polls"
+    },
+    "low_threshold": {
+      "label": "Low battery threshold (%)",
+      "description": "Highlight peripheral battery in red at or below this percentage"
+    },
+    "show_offline_headset": {
+      "label": "Show headset when powered off",
+      "description": "Display a dimmed headset icon in the bar even when the HyperX headset is turned off"
+    },
+    "show_keyboard_if_supported": {
+      "label": "Show keyboard battery when reported",
+      "description": "Automatically show keyboard battery in the bar if a connected keyboard reports it"
+    }
+  },
+  "widget": {
+    "refresh_requested": "Refreshing peripheral batteries…",
+    "click_hint": "Click for details · Right-click to refresh"
+  },
+  "panel": {
+    "refresh": "Refresh",
+    "refreshing": "Checking…",
+    "updated": "Updated {time}",
+    "never": "never",
+    "charging": "Charging",
+    "discharging": "On battery",
+    "asleep": "Asleep",
+    "off": "Powered off",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "k8_note": "Press Fn+B on keyboard (K8 Pro BT firmware does not report % to OS)"
+  }
+}
