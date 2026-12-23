@@ -227,14 +227,17 @@ sys.exit(0)
 ' "$HYPERX_HID_IDS" 2>/dev/null
 }
 
-# Passive hidraw watcher: emits a line whenever the HyperX headset powers on or
-# off (unsolicited 0x0D notification with byte 4 == 12, or any 0x0C/0x02 status
-# reply). Re-discovers hidraw automatically across dongle unplug/replug.
+# Hidraw watcher: listens for unsolicited 0x0D power notifications AND polls
+# the dongle's wireless link state every 3s (0x0C/0x02) so connect/disconnect
+# is always caught even if the dongle suppresses unsolicited notifications or a
+# transition happens during boot. Re-discovers hidraw across dongle replugs.
 hyperx_hid_watch() {
   python3 -u -c '
 import glob, os, re, select, sys, time
 
 pat = re.compile(sys.argv[1], re.IGNORECASE)
+query_pkt = bytes([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02]) + bytes(58)
+poll_interval = 3.0
 last_state = None
 
 def find_dev():
@@ -253,13 +256,19 @@ while True:
         time.sleep(2)
         continue
     try:
-        fd = os.open(dev, os.O_RDONLY)
+        fd = os.open(dev, os.O_RDWR | os.O_NONBLOCK)
     except OSError:
         time.sleep(2)
         continue
     try:
+        next_poll = 0.0
         while True:
-            r, _, _ = select.select([fd], [], [], 5.0)
+            now = time.monotonic()
+            if now >= next_poll:
+                os.write(fd, query_pkt)
+                next_poll = now + poll_interval
+            wait = max(0.05, next_poll - time.monotonic())
+            r, _, _ = select.select([fd], [], [], wait)
             if not r:
                 if not os.path.exists(dev):
                     break
