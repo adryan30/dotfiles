@@ -2,5 +2,10 @@
 // https://github.com/YaLTeR/niri/wiki/Configuration:-Miscellaneous#spawn-sh-at-startup
 
     spawn-at-startup "noctalia"
+    spawn-at-startup "hyper_headset"
     // Float Bitwarden/Zen extension popups after they set their real title
     spawn-at-startup "/home/potato/.local/bin/niri-dynamic-float"
+    // Start T3 Code in the background on boot (routed to workspace 3 by niri-dynamic-float).
+    // Record $$ before exec so niri-dynamic-float can match the exact PID without reading
+    // /proc/<pid>/environ (Electron overwrites its main process environ).
+    spawn-sh-at-startup "printf '%s\n' $$ > \"${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/niri-t3-autostart-pid\" && exec /usr/bin/t3code"
